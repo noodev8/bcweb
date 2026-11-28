@@ -1,0 +1,61 @@
+# Email standard — "Latest Price Drops" (plan)
+
+Started 2026-11-28. Built piece by piece; it becomes a skill only once the steps have held for a couple of months.
+Decisions are the owner's, agreed one at a time. Nothing built yet.
+
+## Shape
+
+One email a month to start; the frequency is decided later on results. Sent from **Shopify Email** — no separate tool. Shopify
+has no API to create or send a Shopify Email campaign, so the owner pastes and sends; everything else is prepared here.
+
+## Decisions
+
+1. **Collection "Price Drops"** (owner, 2026-11-28). A style is in when ALL of:
+   - live on Shopify (`skusummary.shopify = 1`);
+   - its Shopify price today is at least 5% below what it was 30 days ago (owner, 2026-11-28 — 82 styles with any cut, 58 at
+     5%, 38 at 10%; 5% chosen), OR a size had an overstock markdown (Shopify size price) in the
+     last 30 days;
+   - its season is `Any` or the current one (Summer = April–August, Winter = September–March; the months in
+     `utils/portfolioStatus.js`). Season is set by the owner on Back Office → Seasons and is trusted.
+   - No stock minimum.
+   The email never causes a price change — it shows cuts already made for pricing reasons.
+2. **Audience** (owner, 2026-11-28): ALL subscribers — Shopify Email's own "All subscribers" list, no segment. (First agreed as
+   "no order in 30 days", dropped the same day: recent buyers are few and the most engaged; the clean-up keeps the list healthy.)
+3. **Featured shoes** (owner, 2026-11-28): 2–4 picked at random from the collection; the collection link does the rest.
+4. **Subject** (owner, 2026-11-28): "Latest Price Drops — up to X% off". X = the biggest cut against RRP (the crossed-out price
+   on the site) in that month's collection, rounded down. The email says "reduced" / "now £X" — never our old selling price as
+   a "was" price.
+5. **Results** (owner, 2026-11-28): Shopify's campaign table (opens, clicks, conversion, sales) is the record — the owner sends a
+   screenshot each month and the new row is logged below. No order-data digging.
+6. **Clean-up**: unsubscribe subscribers who opened none of the last 4 emails (owner's rule; how it's run is still to agree).
+7. **Collection refresh** (owner, 2026-11-28): nightly and automatic — styles join and leave on their own. Tags go through
+   `utils/collectionTags.js` (the DB is the record); the owner builds the smart collection once in Shopify admin. The VPS cron
+   line is added by the owner (docs/crontab.txt is an exact copy, pulled afterwards).
+
+8. **Clean-up runs now** (owner, 2026-11-28), before the first Price Drops email, counting the last 4 past campaigns. Each run:
+   count → owner OKs the number → unsubscribe via the API (can't be undone — no re-subscribing without consent).
+9. **Shopify access** (owner, 2026-11-28): neither token had customer scopes (checked 2026-11-28). `read_customers`,
+   `write_customers` and `read_marketing_events` go on the existing Dev Dashboard app "bcweb fulfil" — "same project, same
+   customers". utils/shopifyFulfil.js's header ("nothing else uses it") is updated when the clean-up is built.
+   Scopes live 2026-11-28; the segment filter `shopify_email.opened(since: <date>) = false` works (async query only). Our app
+   can't list Shopify Email campaigns, so "the last 4" = send dates off the owner's campaign table screenshot.
+10. **First clean-up** (owner OK, 2026-11-28): `node scripts/email-cleanup.js --since 2025-10-01 --apply`. Of 10,398 subscribed:
+    4,671 opened since 2025-10-01; 4,408 on the list before then with no open since → unsubscribed; 1,319 newer non-openers kept
+    until they've had 4 chances. Record: bcweb-server/logs/email-cleanup-2026-11-28.csv (gitignored).
+
+11. **Layout** (owner, 2026-11-28): each month, duplicate the 12 Oct 2026 "50% off — while it lasts." email in Shopify Email
+    (the best performer) and swap in the subject, the few lines of text, the 2–4 featured shoes and the Price Drops collection link.
+
+12. **Collection built** (2026-11-28): rule = utils/priceDrops.js (THE copy); `node scripts/price-drops-collection.js` (dry run) /
+    `--apply`. First apply: 58 styles tagged `price-drops`, "up to 57% off". Nightly cron to add on the VPS.
+
+## Open
+- When the clean-up runs each month (after each send, --since = the 4th-last campaign's date).
+
+## Results log
+
+Benchmark: the best past campaign. Opens are inflated by Apple Mail and steady at 30–40% — judge on clicks and sales.
+
+| Sent | Subject | Open | Click | Conv | Sales |
+|---|---|---|---|---|---|
+| 2026-10-12 | 50% off — while it lasts. (benchmark) | 32.4% | 2.29% | 2.37% | £412.24 |

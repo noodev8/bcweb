@@ -4134,7 +4134,7 @@ export interface GoogleAdsStyleRow {
   groupid: string;
   title: string | null;
   segment: string;
-  season: string;          // skusummary.season — known unreliable (spec §1); shown, not trusted
+  season: string;          // skusummary.season — set by the owner on Back Office → Seasons
   brand: string;
   campaign: string;        // skusummary.googlecampaign — what WE say
   googleLabel: string | null;   // what GOOGLE last reported; null if never seen

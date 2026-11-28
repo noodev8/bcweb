@@ -146,7 +146,7 @@ Success Response:
       "groupid": "0034701-MILANO",
       "title": "Birkenstock Milano Sandals Black",       // title.shopifytitle; null if none
       "segment": "MILANO-SEG",
-      "season": "Summer",                                 // skusummary.season — UNRELIABLE, see spec §1; shown, not trusted
+      "season": "Summer",                                 // skusummary.season — set by the owner on Back Office → Seasons
       "brand": "Birkenstock",
       "campaign": "standard",                             // skusummary.googlecampaign — what WE say
       "googleLabel": "BIRK-WINNER",                       // what GOOGLE last reported; null if never seen

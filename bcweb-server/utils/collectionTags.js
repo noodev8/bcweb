@@ -154,7 +154,7 @@ async function logLine(operator, msg) {
       `INSERT INTO bclog (workstation, section, log, date, time, created_at)
        VALUES ($1, 'Collections', $2, (now() AT TIME ZONE 'Europe/London')::date,
                to_char(now() AT TIME ZONE 'Europe/London','HH24:MI'), now())`,
-      [operator, msg.slice(0, 1000)]
+      [operator, msg.slice(0, 500)]   // bclog.log is varchar(500)
     );
   } catch (err) {
     logger.error('[collectionTags] bclog write failed:', err.message);

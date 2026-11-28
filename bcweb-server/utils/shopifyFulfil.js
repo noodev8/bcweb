@@ -7,7 +7,8 @@ Purpose: Marks a Shopify order FULFILLED, with tracking, and sends the customer 
 
 WHY ITS OWN FILE AND APP. utils/shopify.js is the product push (write_products); utils/shopifyOrders.js reads orders over pinned REST.
 Fulfilling needs fulfillment-order scopes neither of their tokens has, so it has its own Dev Dashboard app, "bcweb fulfil"
-(SHOPIFY_FULFIL_CLIENT_ID / _SECRET), and nothing else uses it.
+(SHOPIFY_FULFIL_CLIENT_ID / _SECRET). Its token is also borrowed (accessToken) by scripts/email-cleanup.js, which needs the
+read_customers / write_customers scopes added to the same app on 2026-11-28 (docs/email/PLAN.md) — "same project, same customers".
 
 THE TOKEN IS FETCHED, NOT STORED. A Dev Dashboard app has no copyable token: the client id + secret go to /admin/oauth/access_token
 (client_credentials grant) and come back as a token that lasts 24h (expires_in 86399 — checked 2026-10-20). It's cached in-process and

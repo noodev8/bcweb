@@ -91,9 +91,8 @@ decides membership and tells you whether the decision worked.
 - **Bid, budget or tROAS management.** Those live in the Google Ads UI. This screen
   reports impression share and lost-IS so you know *what* to change there; it does not
   change it.
-- **Fixing `skusummary.season`.** Known to be wrong (only 1 Birkenstock style is
-  tagged `Winter`; all 12 Zermatts are `Any`). Separate job. This screen reuses
-  Inventory's season behaviour as-is and improves for free when the tags are fixed.
+- **Setting `skusummary.season`.** The owner sets it on Back Office → Seasons. This
+  screen reuses Inventory's season behaviour as-is.
 - **`skusummary.troas` and `cmpbudget`.** Dead columns from an older per-style scheme
   (owner, 2026-09-05). Not read, not written, not shown.
 
@@ -722,5 +721,5 @@ and queryable even without a screen.
 5. **Conversion value is Google's attribution, not ours.** It will not tie to
    `sales.profit` and should never be presented as if it does. Both are shown; the
    profit column is ours and the ROAS column is Google's.
-6. **`skusummary.season` is wrong** and this screen reuses Inventory's imperfect
-   handling of it. Known, accepted, fixed elsewhere.
+6. **`skusummary.season`** is set by the owner on Back Office → Seasons; this screen
+   reuses Inventory's handling of it.

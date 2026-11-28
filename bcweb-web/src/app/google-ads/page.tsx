@@ -96,8 +96,7 @@ function metricValue(r: GoogleAdsStyleRow, w: GoogleAdsWindowKey, metric: QtyMet
 
 type Season = 'Winter' | 'Summer';
 // 'Any' is year-round and answers YES to both — in December you want the Winter styles AND the year-round ones, because those are
-// what you can actually sell. Same rule as Inventory. Note skusummary.season is known to be wrong on Birkenstock (spec §1); this
-// screen reuses the behaviour as-is and improves for free when the tags are fixed.
+// what you can actually sell. Same rule as Inventory. skusummary.season is set by the owner on Back Office → Seasons.
 function inSeason(r: GoogleAdsStyleRow, season: Season | null): boolean {
   if (season === null) return true;
   const tag = (r.season || '').trim().toLowerCase();
