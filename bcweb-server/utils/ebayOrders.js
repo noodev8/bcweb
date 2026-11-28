@@ -77,10 +77,13 @@ function isOpen(order) {
 }
 
 // What happened to an order that has left the open list: 'cancelled', 'shipped', or null (eBay still shows it open — leave it).
+// POSTED is checked before FULLY_REFUNDED (2026-11-28): a posted order refunded on a RETURN is a shipped order with a later return
+// (utils/ebayReturns.js books that) — reading it as cancelled would delete the sale and free a pair that has gone.
 function closedOutcome(order) {
   const cancel = order.cancelStatus && order.cancelStatus.cancelState;
-  if (cancel === 'CANCELED' || order.orderPaymentStatus === 'FULLY_REFUNDED') return 'cancelled';
+  if (cancel === 'CANCELED') return 'cancelled';
   if (order.orderFulfillmentStatus === 'FULFILLED') return 'shipped';
+  if (order.orderPaymentStatus === 'FULLY_REFUNDED') return 'cancelled';
   return null;
 }
 

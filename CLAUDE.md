@@ -67,7 +67,7 @@ Start the API first. Seed/reset a user: `node scripts/seed-user.js <username> <p
 
 ## eBay, SEO, swatches
 
-- **eBay** (`utils/ebayListingRules.js`): fixed price only, no Birkenstock. The stock sync compares with `qty_sent`, never eBay's own count. Nothing ends by itself. `EBAY_REFRESH_TOKEN` is quoted in `.env` (contains `#`).
+- **eBay** (`utils/ebayListingRules.js`): fixed price only, no Birkenstock. The stock sync compares with `qty_sent`, never eBay's own count. Nothing ends by itself. Refunded returns are booked by Update Orders (`utils/ebayReturns.js` → negative `EBY` sales rows); stock is put back by hand (returns skip Goods In). `EBAY_REFRESH_TOKEN` is quoted in `.env` (contains `#`).
 - **SEO** (`docs/seo/PLAN.md` first): the score is organic clicks, trailing 12 months. **Store nothing from Search Console**; don't propose a history table. Log every change in `docs/seo/CHANGELOG.md` with its expectation before the result.
 - **Birkenstock swatches** (`utils/birkSwatches.js`): each colour stays its own Shopify product (SEO). Family from `title.shopifytitle`, never the handle. Don't write colour / width links back into descriptions.
 

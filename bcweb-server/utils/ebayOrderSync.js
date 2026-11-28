@@ -29,6 +29,15 @@ WHAT IT WRITES
               collectedvat NULL and discount 0 as Shopify writes them, paytype 'EBAY'. A second guard checks `sales` itself for an EBY row
               on the same order + code, so an order archived and seen again still can't book twice. No groupid -> no sale, with a note.
               A CANCELLED order's EBY rows are DELETED: the sale never happened (unlike a return, which is a later event).
+  RETURN      (2026-11-28, owner) one NEGATIVE `sales` row per eBay return that eBay has actually refunded (read by utils/ebayReturns.js)
+              — the shape the Shopify return sync (scripts repo, returns/sync_returns.py) writes: qty = −units, soldprice POSITIVE and
+              per unit (the refund per unit, never above the sale's price — refunded postage is not item revenue), profit = the
+              ORIGINAL sale's per-unit profit × units returned, negated (profit is a row total, soldprice per unit), so a sale and its return net to ~0 (the /1.2 haircut carries through, as on
+              Shopify). groupid / brand / productname / rrp copied from the sale; solddate = the refund's London date.
+              source_key 'EBY:R:<returnId>' (unique) + returnsaleid = the return id, so a re-press never books twice.
+              Booked only while the order + code has unreversed sold units — no sale, no reversal (never invent a loss).
+              STOCK IS NOT TOUCHED: a returned pair is put back into stock by hand, as Shopify's are (owner: returns don't go through
+              Goods In — the pair has already been through it once).
 
 REFUSED LINES: a line with no SKU (eBay's "Custom label" left blank) can't be matched to a shoe — skipped with a note; fix the label on
 eBay and press again. A SKU we don't know is still written (it has to be posted), with a note — the same as Shopify's sync.
@@ -43,6 +52,7 @@ const { safeNumeric } = require('./sql');
 const { query } = require('../database');
 const ebayOrders = require('./ebayOrders');
 const ebayFulfil = require('./ebayFulfil');
+const { fetchEbayReturns } = require('./ebayReturns');
 
 // '22-15343-31982' -> 'EB22-15343-31982'
 const ordernumOf = (orderId) => `EB${orderId}`;
@@ -109,10 +119,13 @@ async function bookSale(client, order, line, ordernum, created) {
   const units = Math.max(line.qty, 1);
   const price = Math.round((line.itemTotal / units) * 100) / 100;
   const orderUnits = (order.lineItems || []).reduce((n, li) => n + (Number(li.quantity) || 0), 0);
-  const profit = ebayProfit({
+  // ebayProfit() is PER UNIT; sales.profit is the ROW total (Analytics sums it bare), so multiply by the units (2026-11-28 — a two-pair
+  // line used to carry one pair's profit).
+  const unitProfit = ebayProfit({
     price, postage: line.postageTotal / units, cost: meta.cost,
     orderTotal: money(order.pricingSummary && order.pricingSummary.total), orderUnits, tax: meta.tax
   });
+  const profit = unitProfit === null || unitProfit === undefined ? unitProfit : Math.round(Number(unitProfit) * units * 100) / 100;
 
   await client.query(
     `INSERT INTO sales (code, solddate, groupid, ordernum, ordertime, qty, soldprice, channel, paytype,
@@ -140,7 +153,7 @@ async function archiveOrder(client, ordernum) {
  */
 async function syncEbayOrders(client, fetched) {
   const out = { open: fetched.open.length, newOrders: 0, inserted: 0, updated: 0, salesBooked: 0, salesRemoved: 0, posted: 0, cancelled: 0,
-                picksRemoved: 0, picksFreed: 0, linesWithoutSku: 0, unresolved: fetched.unresolved.length, truncated: fetched.truncated,
+                picksRemoved: 0, picksFreed: 0, linesWithoutSku: 0, returnsBooked: 0, returnsOpen: 0, unresolved: fetched.unresolved.length, truncated: fetched.truncated,
                 attention: false, notes: [] };
 
   // ---- open orders: insert or refresh ---------------------------------------------------------------------------------------
@@ -292,11 +305,75 @@ async function syncEbayOrders(client, fetched) {
     if (!picks.rows.length) out.notes.push(`${ordernum} was cancelled on eBay — archived (no pick was held)`);
   }
 
+  // ---- returns refunded on eBay: negative sales rows -------------------------------------------------------------------------
+  await bookReturns(client, fetched.returns, out);
+  out.returnsOpen = fetched.returns && !fetched.returns.error ? fetched.returns.open : 0;
+
   if (fetched.truncated) out.notes.push('eBay had more open orders than one read could hold — posted/cancelled orders were not archived this run');
   if (fetched.unresolved.length) {
     out.notes.push(`${fetched.unresolved.length} eBay order(s) have left the open list but eBay didn't confirm posted or cancelled — left in place, will retry next press`);
   }
   return out;
+}
+
+/*
+ * bookReturns(client, returnsRead, out) — the RETURN rows (see the header). returnsRead = utils/ebayReturns.js → fetchEbayReturns().
+ */
+async function bookReturns(client, returnsRead, out) {
+  if (!returnsRead) return;
+  if (returnsRead.error) {
+    out.notes.push(`eBay returns couldn't be read this run (${returnsRead.error}) — orders were still imported; returns are tried again next press`);
+    return;
+  }
+  for (const r of returnsRead.refunded) {
+    const ordernum = ordernumOf(r.orderId);
+    const sourceKey = `EBY:R:${r.returnId}`;
+    if (!r.sku) {
+      out.attention = true;
+      out.notes.push(`${ordernum}: eBay return ${r.returnId} refunded, but its line has no Custom label — return NOT booked`);
+      continue;
+    }
+    const already = await client.query(`SELECT 1 FROM sales WHERE source_key = $1 LIMIT 1`, [sourceKey]);
+    if (already.rows.length) continue;
+
+    // What is left to reverse on this order + code, and the original sale's figures to copy (first sale row).
+    const s = await client.query(
+      `SELECT COALESCE(SUM(qty), 0)::int AS left_units,
+              (ARRAY_AGG(groupid ORDER BY id) FILTER (WHERE qty > 0))[1]     AS groupid,
+              (ARRAY_AGG(brand ORDER BY id) FILTER (WHERE qty > 0))[1]       AS brand,
+              (ARRAY_AGG(productname ORDER BY id) FILTER (WHERE qty > 0))[1] AS productname,
+              (ARRAY_AGG(rrp ORDER BY id) FILTER (WHERE qty > 0))[1]         AS rrp,
+              (ARRAY_AGG(soldprice ORDER BY id) FILTER (WHERE qty > 0))[1]   AS soldprice,
+              (ARRAY_AGG(profit ORDER BY id) FILTER (WHERE qty > 0))[1]      AS profit,
+              (ARRAY_AGG(qty ORDER BY id) FILTER (WHERE qty > 0))[1]         AS sale_qty
+         FROM sales WHERE channel = 'EBY' AND ordernum = $1 AND code = $2`,
+      [ordernum, r.sku]
+    );
+    const sale = s.rows[0];
+    const qty = Math.max(r.qty, 1);
+    if (!sale || !sale.groupid || sale.left_units < qty) {
+      out.notes.push(`${ordernum} / ${r.sku}: eBay return refunded, but no sale left to reverse — return NOT booked`);
+      continue;
+    }
+    const salePrice = Number(sale.soldprice) || 0;
+    const perUnit = Math.round((r.refund / qty) * 100) / 100;
+    const price = salePrice > 0 ? Math.min(perUnit, salePrice) : perUnit;
+    // sales.profit is the ROW's total (Analytics sums it bare); soldprice is per unit. So: the sale's per-unit profit × units returned.
+    const profit = sale.profit === null || sale.profit === undefined
+      ? null : -Math.round((Number(sale.profit) / Math.max(Number(sale.sale_qty) || 1, 1)) * qty * 100) / 100;
+    const when = londonClock(r.refundDate);
+
+    const ins = await client.query(
+      `INSERT INTO sales (code, solddate, groupid, ordernum, ordertime, qty, soldprice, channel, paytype, collectedvat,
+                          productname, brand, profit, discount, rrp, returnsaleid, source_key)
+       VALUES ($1, $2, $3, $4, '', $5, $6, 'EBY', 'EBAY', NULL, $7, $8, $9, 0, $10, $11, $12)
+       ON CONFLICT (source_key) WHERE source_key IS NOT NULL DO NOTHING`,
+      [safe(r.sku, 50), when ? when.date : null, sale.groupid, safe(ordernum, 50), -qty, price,
+       sale.productname, sale.brand, profit, sale.rrp, safe(r.returnId, 50), sourceKey]
+    );
+    if (ins.rowCount) out.returnsBooked += 1;   // counted in the log line only — no note (owner, 2026-11-28)
+  }
+  if (returnsRead.truncated) out.notes.push('More eBay returns than one press reads — the rest are booked next press');
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -312,7 +389,11 @@ const channel = {
   // outside the transaction — at worst an order archived by hand a second ago gets looked up for nothing (archiveOrder then finds 0 rows).
   async fetch() {
     const held = await query(`SELECT DISTINCT ordernum FROM orderstatus WHERE channel = 'EBAY'`);
-    return ebayOrders.fetchEbayOrders(held.rows.map((r) => String(r.ordernum).replace(/^EB/, '')));
+    const orders = await ebayOrders.fetchEbayOrders(held.rows.map((r) => String(r.ordernum).replace(/^EB/, '')));
+    // Returns ride on the same read. Never throws (utils/ebayReturns.js) — a returns failure only becomes a note.
+    const booked = await query(`SELECT returnsaleid FROM sales WHERE channel = 'EBY' AND source_key LIKE 'EBY:R:%'`);
+    orders.returns = await fetchEbayReturns(booked.rows.map((r) => r.returnsaleid));
+    return orders;
   },
 
   async write(client, fetched) {
@@ -320,7 +401,7 @@ const channel = {
     return {
       newOrders: out.newOrders,
       notes: out.notes,
-      log: `${out.newOrders} new, ${out.salesBooked} sales, ${out.posted} posted, ${out.cancelled} cancelled${out.attention ? ' · see notes' : ''}`,
+      log: `${out.newOrders} new, ${out.salesBooked} sales, ${out.posted} posted, ${out.cancelled} cancelled, ${out.returnsBooked} returns${out.attention ? ' · see notes' : ''}`,
       detail: out
     };
   },
@@ -338,4 +419,4 @@ const channel = {
   }
 };
 
-module.exports = { channel, syncEbayOrders, londonClock, courierOf, linesBySku, ordernumOf };
+module.exports = { channel, syncEbayOrders, bookReturns, londonClock, courierOf, linesBySku, ordernumOf };

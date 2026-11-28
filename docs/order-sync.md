@@ -97,6 +97,12 @@ It archives **only its own `channel` value, and never after a partial read**. Ar
 list would archive live orders. Shopify archives by absence; eBay asks eBay about each order that left the open list
 (posted → delete the pick; cancelled → shoe back to `#FREE`, sale rows deleted).
 
+**eBay returns (2026-11-28).** The eBay channel also reads returns (`utils/ebayReturns.js`, Post-Order API, opened in the
+last 60 days). A return eBay has **refunded** becomes one negative `EBY` sales row against the sale, the same shape as the
+Shopify return sync (key `EBY:R:<returnId>`; no sale left to reverse → not booked, noted). Counted in the log line, no note.
+Stock is not touched: the pair is put back into stock by hand (returns don't go through Goods In). A returns read failure
+is a note only — orders still import.
+
 **Adding a channel (e.g. TikTok):**
 1. `utils/<name>Orders.js` reads the API.
 2. `utils/<name>OrderSync.js` holds the write plus `channel`.
