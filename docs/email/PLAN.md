@@ -52,8 +52,25 @@ has no API to create or send a Shopify Email campaign, so the owner pastes and s
     script (orderBiggestDropFirst) — the email's "up to X%" is the first thing seen. Description / SEO title / meta written
     2026-11-28 (owner edits in Shopify); a landing page, not a search play (docs/seo/CHANGELOG.md).
 
+14. **The email is a Shopify Email TEMPLATE, "Latest Price Drops"** (owner, 2026-11-28), saved from the first draft (a copy of the
+    12 Oct email). Its button links to the Price Drops collection and its product block is DYNAMIC from that collection (best
+    sellers, 9 shown), so the shoes fill themselves — no hand-picking (replaces decision 3's random picks). To: All subscribers.
+    Shopify Email can't order the block by the collection's own order, so best sellers lead (in winter that can be "Any" sandals).
+
+## Monthly routine
+
+1. `node bcweb-server/scripts/price-drops-collection.js` (dry run) — gives today's "up to X%" (the nightly job keeps the
+   collection itself current).
+2. Shopify → Messaging → Create message → template "Latest Price Drops": set X in the subject and the first line; check the shoes.
+   (Claude can do this step in the owner's Chrome — leaves it as a Draft; the owner sends.)
+3. Owner sends a test, then sends.
+4. A few days later: the owner's screenshot of the campaign table → a row in the results log below.
+5. Clean-up: `node bcweb-server/scripts/email-cleanup.js --since <send date of the 4th-last campaign>` (dry run → owner OKs the
+   count → `--apply`).
+
 ## Open
-- When the clean-up runs each month (after each send, --since = the 4th-last campaign's date).
+
+- How often (monthly to start; decide on results).
 
 ## Results log
 
