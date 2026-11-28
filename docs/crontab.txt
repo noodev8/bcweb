@@ -1,4 +1,4 @@
-# Edit this file to introduce tasks to be run by cron.
+﻿# Edit this file to introduce tasks to be run by cron.
 # 
 # Each task to run has to be defined through a single line
 # indicating with different fields when the task will be run
@@ -44,6 +44,9 @@
 # 4:00 AM - Weekly sales cleanup (Mondays only) - purge >900 days, fix return prices
 0 3 * * 1 /apps/scripts/venv/bin/python /apps/scripts/db-maint/clean_sales.py
 
+# 4:30 AM - Re-populate price drops collection tags
+30 3 * * * cd /apps/production/bcweb-server && /root/.nvm/versions/node/v22.17.0/bin/node scripts/price-drops-collection.js --apply
+
 # 5:30 AM - Google Ads reports from the API (last 30 days) into the Google Ads screen
 # 30 4 * * * cd /apps/production/bcweb-server && /root/.nvm/versions/node/v22.17.0/bin/node scripts/google-ads-sweep.js --commit
 
@@ -67,7 +70,7 @@
 20 8-18 * * * cd /apps/production/bcweb-server && /root/.nvm/versions/node/v22.17.0/bin/node scripts/amz-buybox-read.js
 
 # ====== OTHER ==============
-# Social — publish due Facebook posts. Also runs the monthly asset cleanup (15th, 3am).
+# Social ÔÇö publish due Facebook posts. Also runs the monthly asset cleanup (15th, 3am).
 # TIMES are GMT (server) - BST equivalent in the comment
 0 3 * * *  cd /apps/production/bcweb-server && /root/.nvm/versions/node/v22.17.0/bin/node scripts/social-publish-sweep.js   # 04:00 BST - housekeeping
 0 8 * * *  cd /apps/production/bcweb-server && /root/.nvm/versions/node/v22.17.0/bin/node scripts/social-publish-sweep.js   # 09:00 BST - morning
