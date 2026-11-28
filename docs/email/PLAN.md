@@ -48,6 +48,9 @@ has no API to create or send a Shopify Email campaign, so the owner pastes and s
 
 12. **Collection built** (2026-11-28): rule = utils/priceDrops.js (THE copy); `node scripts/price-drops-collection.js` (dry run) /
     `--apply`. First apply: 58 styles tagged `price-drops`, "up to 57% off". Nightly cron to add on the VPS.
+13. **Order: biggest drop first** (owner, 2026-11-28): the collection is MANUAL sort, put in order of % off RRP by the nightly
+    script (orderBiggestDropFirst) — the email's "up to X%" is the first thing seen. Description / SEO title / meta written
+    2026-11-28 (owner edits in Shopify); a landing page, not a search play (docs/seo/CHANGELOG.md).
 
 ## Open
 - When the clean-up runs each month (after each send, --since = the 4th-last campaign's date).

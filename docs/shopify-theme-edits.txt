@@ -8,6 +8,9 @@ INDEX
   A. Birkenstock colour swatches + Narrow / Regular switch (2026-11-08) — a "Custom liquid" block on the product page (theme editor,
      no theme files). The block's code: docs/shopify-swatches.liquid.txt. Rules: utils/birkSwatches.js.
   B. Size prices (2026-11-08) — three THEME FILE edits, below. Rules: utils/sizePrice.js.
+  C. Price Drops on the home page (2026-11-28) — a Dawn "Featured collection" section on the home page (theme editor, no theme files):
+     collection Price Drops, heading "Latest Price Drops", 8 products, "View all" on. The collection's order (biggest drop first) and
+     contents are set nightly by scripts/price-drops-collection.js — docs/email/PLAN.md. Added by the owner.
 
 Editing tip: the Shopify code editor auto-closes {% {{ " < as you type — check line ends for stray " %}" before saving.
 
