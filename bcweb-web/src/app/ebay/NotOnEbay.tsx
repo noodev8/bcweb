@@ -39,23 +39,14 @@ import { ArrowPathIcon, CheckCircleIcon, ChevronRightIcon, ExclamationTriangleIc
 import { useApiQuery } from '@/lib/useApiQuery';
 import { useUrlParam } from '@/lib/useUrlParam';
 import RrpStepper from '@/components/RrpStepper';
+import { EBAY_MISSING } from '@/lib/ebayMissing';
 import {
-  getEbayCandidates, getEbayProfitPreview, listOnEbay, type EbayCandidate, type EbayCandidateSize, type EbayListResult, type EbayMissing,
+  getEbayCandidates, getEbayProfitPreview, listOnEbay, type EbayCandidate, type EbayCandidateSize, type EbayListResult,
 } from '@/lib/api';
 
 const NO_ROWS: EbayCandidate[] = [];
 
-const MISSING: Record<EbayMissing, string> = {
-  category: 'No eBay category for this gender / type yet',
-  photos: 'No photos',
-  description: 'No Shopify description',
-  price: 'A size has no Amazon price and the style has no Shopify price',
-  uk_size: 'A size in stock has no UK size',
-  uk_size_dup: 'Two sizes in stock have the same UK size',
-  barcode: 'A size in stock has no barcode',
-  title: 'No title',
-  title_long: 'Title is over eBay’s 80 characters',
-};
+const MISSING = EBAY_MISSING;
 
 type Filter = 'all' | 'ready' | 'todo' | 'missing' | 'clearance';
 

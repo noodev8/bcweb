@@ -39,6 +39,8 @@ SET   = POST /pricing-apply (W1) with the chosen review date, note "Shopify card
 LEAVE = POST /pricing-park (W2): the price stays, the review date moves. On to the next card at once; a failure brings the card back.
 REVIEW CHIPS = THE one list (lib/reviewPeriods.ts), preselected 7 as on the Amazon cards; Season goes back to 7 on the next card.
 THE LIST STAYS PUT while you work (a snapshot, re-read on every open); Refresh reloads it.
+eBAY LINE (owner, 2026-11-28): under the facts, components/EbayCardLine — List the whole style on eBay (each size at its eBay
+      default), or see it's on; Birkenstock greyed out.
 KEYS: the frame's (Enter = Set · → or L = Leave (Next) · ← = previous card · E = edit the price · in the box ↑ / ↓ = ±£1).
 =======================================================================================================================================
 */
@@ -49,6 +51,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
 import AppShell from '@/components/AppShell';
 import ShopifyCardFrame from '@/components/ShopifyCardFrame';
+import EbayCardLine from '@/components/EbayCardLine';
 import { LastChangeLine, money } from '@/components/AmzCardFrame';
 import { applyPrice, clearSizePrice, getShopifyCards, parkStyle, setOverstockCard, type LadderListKey, type OverstockSize, type ShopifyCardRow, type ShopifyCardSize, type SizePriceEnded } from '@/lib/api';
 import { REVIEW_PERIODS, seasonPark } from '@/lib/reviewPeriods';
@@ -486,6 +489,8 @@ function Card({ row, all, reason, n, of, busy, done, review, onReview, showSizes
       facts={<>
         <div>Stock {row.stock} · sold {row.u30} in 30 days</div>
         <LastChangeLine change={card?.last_change} />
+        {/* eBay from the card (owner, 2026-11-28 — components/EbayCardLine): the whole style, each size at its eBay default. */}
+        <EbayCardLine groupid={row.groupid} brand={row.brand} rrp={row.rrp} />
       </>}
       review={
         <>

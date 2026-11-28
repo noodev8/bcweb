@@ -57,6 +57,8 @@ ORDER: styles in the server's order (most FBA stock first), each style's sizes t
          THE LIST STAYS PUT while you work (a snapshot: no refetch on focus); Refresh reloads it.
 FULL PRICE SCREEN: /amz/sku/<code> with ?from= this page + &at=<code>, so its Back lands on the same card.
 
+eBAY LINE (owner, 2026-11-28): under the facts, components/EbayCardLine — List the whole style on eBay (this size at the card's
+         price), or change this size's eBay price; Birkenstock greyed out.
 KEYS: the frame's (Enter = Set · → or L = Leave (Next) · ← = previous card · E = edit the price · in the box ↑ / ↓ = ±30p).
 =======================================================================================================================================
 */
@@ -67,6 +69,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
 import AppShell from '@/components/AppShell';
 import AmzCardFrame, { LastChangeLine, money } from '@/components/AmzCardFrame';
+import EbayCardLine from '@/components/EbayCardLine';
 import { applyAmzPrice, getAmzDueCards, getAmzLostCards, getAmzNewCards, getAmzSearchCards, getAmzStepCards, isLostPart, markAmzReviewed, type AmzLostPart,
   type AmzPriceCard, type LadderListKey } from '@/lib/api';
 import { LOST_TEXT } from '@/lib/buyboxAnswers';
@@ -419,6 +422,8 @@ function Card({ mode, step, card, n, of, busy, done, review, onReview, onSet, on
             : <span>no Amazon sale yet</span>}
         </div>
         <LastChangeLine change={card.last_change} />
+        {/* eBay from the card (owner, 2026-11-28 — components/EbayCardLine): the whole style, this size at the card's price. */}
+        <EbayCardLine groupid={card.groupid} brand={card.brand} code={card.code} price={done?.kind === 'set' ? done.price : now} rrp={card.rrp} />
       </>}
       review={
         <>
