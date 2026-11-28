@@ -41,6 +41,9 @@ export default function RiekerListPage() {
   const [cut, setCut] = useState<Set<string>>(() => new Set());
   const [refreshing, setRefreshing] = useState(false);
   const [sort, setSort] = useState<'rank' | 'profit'>('rank');
+  // SELECTED (owner, 2026-11-27: "need an indication of which … I clicked and went to the amazon page … A select is enough"):
+  // the last row opened on Amazon (or expanded) stays marked, so it's easy to find on coming back. Screen only, not saved.
+  const [selected, setSelected] = useState<string | null>(null);
   const found = useMemo(() => {
     const list = (rows || []).filter((r) => !cut.has(r.style));
     if (sort === 'profit') {
@@ -89,7 +92,7 @@ export default function RiekerListPage() {
               <span className="w-36 shrink-0" />
             </div>
             {found.map((r) => (
-              <Row key={r.style} r={r} onAdded={() => q.refresh()} onCut={() => setCut((prev) => new Set(prev).add(r.style))} />
+              <Row key={r.style} r={r} selected={selected === r.style} onSelect={() => setSelected(r.style)} onAdded={() => q.refresh()} onCut={() => setCut((prev) => new Set(prev).add(r.style))} />
             ))}
             {!found.length && <p className="px-5 py-4 text-sm text-slate-500">Nothing on the list.</p>}
           </div>
@@ -99,7 +102,9 @@ export default function RiekerListPage() {
   );
 }
 
-function Row({ r, onAdded, onCut }: { r: SupplierProspect; onAdded: () => void; onCut: () => void }) {
+function Row({ r, selected, onSelect, onAdded, onCut }: {
+  r: SupplierProspect; selected: boolean; onSelect: () => void; onAdded: () => void; onCut: () => void;
+}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const price = r.buybox ?? r.lowest;
@@ -127,9 +132,9 @@ function Row({ r, onAdded, onCut }: { r: SupplierProspect; onAdded: () => void; 
   // sellers, best size, season.
   const [open, setOpen] = useState(false);
   return (
-    <div className={open ? 'bg-sky-50/50' : ''}>
+    <div className={selected ? 'bg-sky-100 shadow-[inset_4px_0_0_0_theme(colors.sky.600)]' : open ? 'bg-sky-50/50' : ''}>
       <div className="flex items-center gap-3 px-4 py-2 text-sm">
-        <button type="button" onClick={() => setOpen(!open)} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+        <button type="button" onClick={() => { setOpen(!open); onSelect(); }} className="flex min-w-0 flex-1 items-center gap-3 text-left">
           {open ? <ChevronDownIcon className="h-4 w-4 shrink-0 text-slate-400" /> : <ChevronRightIcon className="h-4 w-4 shrink-0 text-slate-400" />}
           <span className="w-20 shrink-0 font-mono font-medium text-slate-900">{r.style}</span>
           <span className="min-w-0 flex-1 truncate text-slate-700" title={r.title || undefined}>{r.title || ''}</span>
@@ -152,7 +157,7 @@ function Row({ r, onAdded, onCut }: { r: SupplierProspect; onAdded: () => void; 
         </button>
         <div className="flex w-36 shrink-0 items-center justify-end gap-2">
           {r.asin && (
-            <a href={`https://www.amazon.co.uk/dp/${r.asin}`} target="_blank" rel="noopener noreferrer" title="Open on Amazon — reviews are there"
+            <a href={`https://www.amazon.co.uk/dp/${r.asin}`} target="_blank" rel="noopener noreferrer" title="Open on Amazon — reviews are there" onClick={onSelect}
               className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">
               Open <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" />
             </a>
