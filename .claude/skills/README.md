@@ -7,7 +7,6 @@ how to talk them through with the owner. They travel with the repo (`git pull`);
 House rules:
 - **One job per skill**, a description that doesn't overlap another's.
 - **A skill that writes goes through a guarded script** (dry run by default, `--commit`) — never hand-written SQL.
-- **Record what goes wrong** (in the skill's memory note) so each improvement has a reason; update `Reviewed` below when it's changed.
 - **Retire** a skill when its process changes: delete the folder and its line here (git history keeps it).
 
 | Skill | What it's for | Writes? | Calls | Reviewed |
