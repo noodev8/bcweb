@@ -523,9 +523,10 @@ export function setOverstockCard(groupid: string, price: number, sizes: { code: 
     })
   );
 }
-export function getShopifyCards(step?: LadderListKey) {
+// g = THESE STYLES only, comma-separated group ids (Inventory's PRICE THESE, owner 2026-11-29 — lib/priceThese.ts).
+export function getShopifyCards(step?: LadderListKey, g?: string) {
   return request<{ total: number; truncated: boolean; benchmarkDay: string | null; rows: ShopifyCardRow[] }>(
-    { url: '/pricing-all-list', method: 'GET', params: { limit: STATUS_LIST_LIMIT, parked: 'include', cards: '1', ...(step ? { step } : {}) } },
+    { url: '/pricing-all-list', method: 'GET', params: { limit: STATUS_LIST_LIMIT, parked: 'include', cards: '1', ...(step ? { step } : {}), ...(g ? { g } : {}) } },
     (b) => ({ total: Number(b.total) || 0, truncated: !!b.truncated, benchmarkDay: b.benchmark_day ?? null, rows: b.rows || [] })
   );
 }

@@ -41,6 +41,8 @@ Request: GET /amz-all-list[?parked=include][&half=review][&limit=N][&q=text][&g=
   g        ONE STYLE, exactly (utils/amzBuyBoxDeck.js → matchesStyle): the product menu's Amazon Price card opens the search cards for
            the selected group id (owner, 2026-11-13, from New Additions). Works like q (incl. the Buy Box suggestion), without q's
            contains-match pulling in a longer group id.
+           OR SEVERAL, comma-separated (utils/listLimit.js → parseStyleList): Inventory's PRICE THESE (owner, 2026-11-29 — the
+           cards for every style on screen, up to 20). Same as one style, for each.
   step     a STOCK LADDER list (owner, 2026-11-15, docs/stock-ladder.md): only the sizes utils/stockLadderList.js → stepMembers puts
            on it (arrived · sold · overstocked · unsold90 · unsold180 · clearance — live at Amazon, Birkenstock left out), in ITS order
            (styles together, longest wait first), due or not (parked=include implied). Each row also carries `when` (due · week · later
@@ -96,7 +98,7 @@ const router = express.Router();
 const { query, pool } = require('../database');
 const { verifyToken } = require('../middleware/verifyToken');
 const { safeNumeric } = require('../utils/sql');
-const { parseListLimit } = require('../utils/listLimit');
+const { parseListLimit, parseStyleList } = require('../utils/listLimit');
 const { STATUSES, channelFilterSql } = require('../utils/portfolioStatus');
 const { readBuyBoxSide, dueBy, buyBoxMoves, sideParams } = require('../utils/amzDue');
 const { unsoldNewSkus } = require('../utils/processMap');
@@ -117,7 +119,9 @@ router.get('/', async (req, res) => {
     const includeParked = req.query.parked === 'include';
     const reviewHalf = req.query.half === 'review';
     const q = typeof req.query.q === 'string' ? req.query.q.slice(0, 100).trim().toLowerCase() : '';
-    const g = typeof req.query.g === 'string' ? req.query.g.slice(0, 100).trim().toLowerCase() : '';
+    // ONE STYLE or a LIST (header): a list of one is just the one style.
+    const gList = parseStyleList(req.query.g);
+    const g = gList.length > 1 ? gList : (gList[0] ?? '');
     const withCards = req.query.cards === '1';
     const stepKey = typeof req.query.step === 'string' && req.query.step ? req.query.step : null;
     const when = WHEN_KEYS.includes(req.query.when) ? req.query.when : 'all';
@@ -274,7 +278,7 @@ router.get('/', async (req, res) => {
       }
       // The Buy Box cards' suggestion for the search's sizes (header) — the deck read narrowed to the same search — and for a
       // Stock ladder step's Buy Box sizes (owner 2026-11-17).
-      if (q || g || ladder || lost || fresh) {
+      if (q || g.length || ladder || lost || fresh) {
         const deck = await readDeck(pool, { q, groupid: g });
         const cardOf = Object.fromEntries(deck.cards.map((c) => [c.code, c]));
         for (const row of rows) {

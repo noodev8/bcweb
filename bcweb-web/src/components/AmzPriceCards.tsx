@@ -17,6 +17,8 @@ Purpose: Owner: "the usual price change screen but reduced to cards to make it e
            ONE STYLE    /amz/search-cards?g=<groupid>&from=&back=  the search cards for one style exactly (server matchesStyle) —
                                            the product menu's Amazon Price card (components/ProductNavCards; owner, 2026-11-13, from
                                            New Additions: "choose a style … and go through the cards"). Back returns to ?from=.
+                                           ?g=a,b,c = SEVERAL styles: Inventory's PRICE THESE (owner, 2026-11-29 — the styles
+                                           on screen, up to 20, lib/priceThese.ts).
            STEP CARDS   /amz/step-cards?step=<list>&when=<chip>[&at=<code>]  a Stock ladder list's sizes (owner, 2026-11-15,
                                            docs/stock-ladder.md): Overstocked · Unsold 90 · Unsold 180 · Clearance, opened by the
                                            list's PRICE THESE for what the list is showing (its chip: due · week · later · all). Never a
@@ -77,6 +79,7 @@ import { CHIPS, LIST_TEXT, isChip, isLadderList, stepAim, stepListHref } from '@
 import { REVIEW_PERIODS, seasonPark } from '@/lib/reviewPeriods';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { useUrlParam } from '@/lib/useUrlParam';
+import { priceTheseTitle } from '@/lib/priceThese';
 import { useAuth } from '@/contexts/AuthContext';
 import { prettyPathLabel } from '@/lib/nav';
 
@@ -261,7 +264,7 @@ export default function AmzPriceCards({ mode }: { mode: PriceCardsMode }) {
     : mode === 'step' ? `${step ? LIST_TEXT[step].name : 'Range'} · ${CHIPS.find((c) => c.key === when)?.label ?? 'All'}`
       : mode === 'lost' ? (part ? `No Buy Box · ${LOST_TEXT[part].label} · ${LOST_TEXT[part].hint}` : 'No Buy Box')
       : mode === 'new' ? (onlyParam ? `New Additions · ${onlyParam.split(',').filter(Boolean).length === 1 ? onlyParam : `${onlyParam.split(',').filter(Boolean).length} selected styles`} · unsold sizes at Amazon` : 'New Additions · unsold sizes at Amazon')
-      : g ? `Style ${g}` : `Search “${q}”`;
+      : g ? priceTheseTitle(g) : `Search “${q}”`;
 
   return (
     <AppShell crumb={<span className="font-medium text-slate-800">{mode === 'due' ? 'Due cards' : mode === 'step' ? 'Step cards' : mode === 'lost' || mode === 'new' ? 'Buy Box cards' : 'Search cards'}</span>}>
@@ -334,8 +337,8 @@ export default function AmzPriceCards({ mode }: { mode: PriceCardsMode }) {
                 : mode === 'step' ? (cards.length ? 'End of the list' : 'Nothing to price on this list')
                 : mode === 'lost' ? (cards.length ? 'End of the list' : 'None in this part on the last reading')
                 : mode === 'new' ? (cards.length ? 'End of the list' : 'No unsold new size is at Amazon')
-                : cards.length ? (g ? 'End of the style' : 'End of the search')
-                  : g ? `${g} has no sizes at Amazon` : `Nothing at Amazon matches “${q}”`}
+                : cards.length ? (g ? (g.includes(',') ? 'End of the styles' : 'End of the style') : 'End of the search')
+                  : g ? (g.includes(',') ? 'None of these styles has a size at Amazon' : `${g} has no sizes at Amazon`) : `Nothing at Amazon matches “${q}”`}
             </div>
             <p className="mt-1 text-sm text-slate-500">
               {cards.length ? `${setCount} set · ${leftCount} left. ` : ''}

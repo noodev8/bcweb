@@ -15,6 +15,8 @@ job turns out to need, with the groupid filled in. That menu used to live on a /
 2026-10-06); the two screens ran the same search over the same catalogue, so reaching a product's sizes cost an extra page and
 click. The list was folded in here rather than the other way round because the sizes, racks and adjust are the hard part, and the
 list only added the menu and its figures. /product now redirects here; /product/<groupid> (one style's sizes) stays.
+  PRICE THESE (owner, 2026-11-29): beside the style count, the Shopify / Amazon price cards for EVERY style on screen (cuts left out),
+  up to 20 — lib/priceThese.ts holds the rule and why it hands over group ids, not the search.
   What came across with it: the menu (see selectedKey for the selection rule, and saveReturn for how Back returns here), the Amazon
   price spread and Sold 30d on the card face, and the Shopify / Sold 30d sorts.
   What did NOT: the compact table (cards only, by choice — a list toggle can be added if price-scanning here is missed), and the
@@ -78,6 +80,8 @@ import { prettyPathLabel } from '@/lib/nav';
 import { getInvStyles, InvStyleRow } from '@/lib/api';
 import InvStyleCard from '@/components/InvStyleCard';
 import ProductNavCards from '@/components/ProductNavCards';
+import Link from 'next/link';
+import { PRICE_THESE_MAX, priceTheseHrefs } from '@/lib/priceThese';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { useListCursor } from '@/lib/useListCursor';
 
@@ -895,6 +899,26 @@ function InventoryPageContent() {
               <span className="font-semibold text-slate-800">{visible.length}</span>
               <span className="text-slate-400"> {visible.length === 1 ? 'style' : 'styles'}</span>
             </span>
+            {/* PRICE THESE (owner, 2026-11-29 — lib/priceThese.ts, THE copy): the price cards for every style on screen, cuts
+                left out, up to PRICE_THESE_MAX; over it greyed with "narrow to 20". Its own button beside the count, never the
+                product menu's (which is the selected style only). */}
+            {visible.length > 0 && (visible.length <= PRICE_THESE_MAX ? (() => {
+              const hrefs = priceTheseHrefs(sortedVisible.map((r) => r.groupid), selfUrl, 'Inventory');
+              const leave = () => saveReturn(selectedRow ? selectedRow.groupid : sortedVisible[0].groupid);
+              const cls = 'font-medium text-brand-700 hover:underline';
+              return (
+                <span className="mr-1 whitespace-nowrap text-slate-500">
+                  Price these:{' '}
+                  <Link href={hrefs.shopify} onClick={leave} className={cls} title={`Shopify price cards for the ${visible.length} styles on screen`}>Shopify</Link>
+                  <span className="text-slate-300"> · </span>
+                  <Link href={hrefs.amazon} onClick={leave} className={cls} title={`Amazon price cards for every size of the ${visible.length} styles on screen`}>Amazon</Link>
+                </span>
+              );
+            })() : (
+              <span className="mr-1 whitespace-nowrap text-slate-400" title={`Price cards work on up to ${PRICE_THESE_MAX} styles at a time`}>
+                Price these: narrow to {PRICE_THESE_MAX}
+              </span>
+            ))}
             {/* Only the STRICT size filter (typed in its own box) earns a removable chip here — it actually narrows the list, so its ✕
                 changes the result. A size split off a pasted SKU narrows nothing (it only leads the one card with that size), so a
                 removable "filter" chip would be a no-op affordance — ✕ leaves the same rows on screen (owner, 2026-07-23). That size is

@@ -10,6 +10,9 @@ qualifying set" (today the biggest real list is ~30 rows), with a LIMIT kept pur
 dump thousands of rows into the browser. Keeping the numbers here stops the four routes drifting apart.
 
 parseListLimit(raw): clamp a client-supplied ?limit= into [1, MAX_LIST_LIMIT]; anything absent/non-numeric falls back to the default.
+parseStyleList(raw): a ?g= of one or more group ids, comma-separated (Inventory's PRICE THESE, owner 2026-11-29 — the cards for the
+                     styles on screen), lowercased, blanks dropped, at most MAX_STYLE_LIST. [] = no narrowing. The screen's own rule
+                     (20 styles a sitting) lives in bcweb-web/src/lib/priceThese.ts; this cap is only a safety net.
 =======================================================================================================================================
 */
 
@@ -22,4 +25,11 @@ function parseListLimit(raw) {
   return Math.min(n, MAX_LIST_LIMIT);
 }
 
-module.exports = { parseListLimit, DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT };
+const MAX_STYLE_LIST = 50;        // safety cap on a ?g= style list (the screen sends at most 20)
+
+function parseStyleList(raw) {
+  if (typeof raw !== 'string') return [];
+  return [...new Set(raw.slice(0, 4000).split(',').map((x) => x.trim().toLowerCase()).filter(Boolean))].slice(0, MAX_STYLE_LIST);
+}
+
+module.exports = { parseListLimit, parseStyleList, DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT, MAX_STYLE_LIST };

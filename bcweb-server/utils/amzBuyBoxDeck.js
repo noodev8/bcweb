@@ -217,10 +217,12 @@ function matchesSearch(r, q) {
  * ONE STYLE, EXACTLY (owner, 2026-11-13: "choose a style [on New Additions] and … go through the cards"): the product menu's Amazon
  * Price card opens the search cards for the selected group id. matchesSearch is a contains-match, so a group id that sits inside a
  * longer one would pull that style in too — this is the whole group id, case ignored. Empty = everything.
+ * g may be a LIST (an array of lowercased group ids — Inventory's PRICE THESE, owner 2026-11-29: the styles on screen); empty = everything.
  */
 function matchesStyle(r, g) {
-  if (!g) return true;
-  return String(r.groupid || '').toLowerCase() === g;
+  if (!g || (Array.isArray(g) && !g.length)) return true;
+  const mine = String(r.groupid || '').toLowerCase();
+  return Array.isArray(g) ? g.includes(mine) : mine === g;
 }
 
 /**
@@ -253,7 +255,7 @@ async function lastChanges(db, codes) {
 
 async function readDeck(db, { answersOnly = false, q: qIn = '', groupid: gIn = '' } = {}) {
   const q = typeof qIn === 'string' ? qIn.trim().toLowerCase() : '';
-  const g = typeof gIn === 'string' ? gIn.trim().toLowerCase() : '';
+  const g = Array.isArray(gIn) ? gIn : typeof gIn === 'string' ? gIn.trim().toLowerCase() : '';   // one style, or a list (matchesStyle)
   const screen = await readScreen(db);
   // IN STOCK ONLY (decision 13), then the search / the style.
   const live = screen.rows.filter((r) => r.live > 0 && matchesSearch(r, q) && matchesStyle(r, g));

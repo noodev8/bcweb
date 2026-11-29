@@ -20,6 +20,8 @@ Purpose: Shopify pricing in the Amazon cards' way (components/AmzPriceCards), wi
          overstocked gets a small tag and a Back to style price button (POST /pricing-size-price-clear) on its Size price line.
          And a REASON LINE (owner, same day: "will I know why it is there?") — lib/stockLadder → shopifyStepReason, from the row's
          step_skus / step_idle_days.
+         ?g=a,b,c (Inventory's PRICE THESE, owner 2026-11-29 — lib/priceThese.ts): only those styles, every one walked as Due off
+         (a not-due style's Leave is "Next"); Back returns to ?from=.
          Data: GET /pricing-all-list?cards=1 (getShopifyCards) — the list's own rows and order, each with its card. The Due system is
          untouched: a Set here is the normal W1 and a Leave the normal W2, so Daily's "Shopify due" moves exactly as from the list.
 
@@ -57,6 +59,7 @@ import { applyPrice, clearSizePrice, getShopifyCards, parkStyle, setOverstockCar
 import { REVIEW_PERIODS, seasonPark } from '@/lib/reviewPeriods';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { useUrlParam } from '@/lib/useUrlParam';
+import { priceTheseTitle } from '@/lib/priceThese';
 import { LIST_TEXT, shopifyStepReason } from '@/lib/stockLadder';
 import { useAuth } from '@/contexts/AuthContext';
 
@@ -104,7 +107,8 @@ type Done =
 export default function ShopifyPriceCards() {
   const { logout } = useAuth();
   const router = useRouter();
-  const all = useUrlParam('pending') === '1';    // the list's Due switch OFF: every style, walked
+  const g = (useUrlParam('g') ?? '').trim();     // THESE STYLES (header): Inventory's Price these — always walked, as Due off
+  const all = useUrlParam('pending') === '1' || !!g;   // the list's Due switch OFF: every style, walked
   const at = useUrlParam('at');                  // the card to open on (the style drill's Back)
   const stepRaw = useUrlParam('step');
   const step: LadderListKey | null = stepRaw && stepRaw in STEP_TITLE ? (stepRaw as LadderListKey) : null;
@@ -113,10 +117,10 @@ export default function ShopifyPriceCards() {
   const from = fromRaw && fromRaw.startsWith('/') && !fromRaw.startsWith('//') ? fromRaw : null;
   const backHref = from ?? `/pricing/all?by=all${all ? '&pending=1' : ''}`;
   const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
-  const selfPath = `/pricing/cards?${step ? `step=${step}&` : ''}${all ? 'pending=1&' : ''}${from ? `from=${encodeURIComponent(from)}&` : ''}`;
+  const selfPath = `/pricing/cards?${g ? `g=${encodeURIComponent(g)}&` : ''}${step ? `step=${step}&` : ''}${all ? 'pending=1&' : ''}${from ? `from=${encodeURIComponent(from)}&` : ''}`;
 
-  const { data: raw, error: loadError, busy: isLoading, refresh } = useApiQuery(hydrated ? ['shopify-price-cards', step ?? ''] : null,
-    () => getShopifyCards(step ?? undefined),
+  const { data: raw, error: loadError, busy: isLoading, refresh } = useApiQuery(hydrated ? ['shopify-price-cards', step ?? '', g] : null,
+    () => getShopifyCards(step ?? undefined, g || undefined),
     { revalidateOnFocus: false, revalidateIfStale: false, revalidateOnMount: true, revalidateOnReconnect: false });
   const data = isLoading ? undefined : raw;   // fresh on every open — never price from an old copy (as the Amazon cards)
 
@@ -234,7 +238,7 @@ export default function ShopifyPriceCards() {
               </span>
             </span>
           ) : (
-            <span className="text-sm font-semibold text-slate-900">{all ? 'Every style on the list' : 'Due styles'}</span>
+            <span className="text-sm font-semibold text-slate-900">{g ? priceTheseTitle(g) : all ? 'Every style on the list' : 'Due styles'}</span>
           )}
           {/* GOOGLE FRESHNESS — hidden while the nightly read is current (owner, 2026-11-15: "hide it unless stale"); amber once the
               last read is BENCHMARK_STALE_DAYS old, as the Google Ads screen's freshness line. */}

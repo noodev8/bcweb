@@ -20,8 +20,11 @@ Purpose: Shopify Pricing's home list — EVERY in-stock Shopify style, not one s
 
 Requires auth.
 =======================================================================================================================================
-Request: GET /pricing-all-list[?parked=include][&limit=N][&cards=1][&step=<ladder step>]
+Request: GET /pricing-all-list[?parked=include][&limit=N][&cards=1][&step=<ladder step>][&g=a,b,c]
   limit    safety cap only (utils/listLimit.js, default 100 / max 500).
+  g        THESE STYLES only, comma-separated group ids (utils/listLimit.js → parseStyleList, case ignored): Inventory's PRICE
+           THESE (owner, 2026-11-29 — the Shopify cards for the styles on screen, up to 20). Narrows the list's own membership, never
+           widens it: a style not on this list (not live on Shopify with stock, no status) gets no card.
   step     a STOCK LADDER step key (utils/stockLadder.js → STEPS, e.g. arrived): only the styles holding at least one SKU on that
            step (owner, 2026-11-15: Range's Arrived box opens a choice — Amazon New cards | Shopify cards for the Arrived styles).
            Narrows the list's own membership, never widens it; any brand. Unknown key = ignored.
@@ -71,7 +74,7 @@ const router = express.Router();
 const { query } = require('../database');
 const { verifyToken } = require('../middleware/verifyToken');
 const { safeNumeric } = require('../utils/sql');
-const { parseListLimit } = require('../utils/listLimit');
+const { parseListLimit, parseStyleList } = require('../utils/listLimit');
 const { STATUSES, channelFilterSql } = require('../utils/portfolioStatus');
 const logger = require('../utils/logger');
 const { cardDetails } = require('../utils/shopifyCards');
@@ -86,6 +89,7 @@ router.get('/', async (req, res) => {
     const limit = parseListLimit(req.query.limit);
     const includeParked = req.query.parked === 'include';
     const withCards = req.query.cards === '1';
+    const styles = parseStyleList(req.query.g);   // THESE STYLES (header), [] = all
     // STEP (header): the styles with a SKU on that ladder step, or null = no narrowing.
     // 'overstocked' is the ladder's LABEL on steps 1–2, not a step: its own membership (header); stepOf only feeds the stuck-step test.
     const overMode = req.query.step === 'overstocked';
@@ -116,7 +120,7 @@ router.get('/', async (req, res) => {
       if (overMode) overOf = await overstockSizes({ query }, skus);
     }
 
-    // $1 limit, $2 includeParked, $3 statuses, $4 the step's styles (NULL = all). Stock and 30-day units as on pricing-status-list (the shared table).
+    // $1 limit, $2 includeParked, $3 statuses, $4 the step's styles (NULL = all), $5 ?g= styles lowercased (NULL = all). Stock and 30-day units as on pricing-status-list (the shared table).
     const result = await query(`
       WITH stk AS (
         SELECT groupid, SUM(qty) AS stock FROM localstock
@@ -148,10 +152,11 @@ router.get('/', async (req, res) => {
              OR (ss.portfolio_status = ANY($3::text[]) AND ${channelFilterSql('ss', 'SHP')}))
         AND ($2::boolean OR (ss.next_shopify_price_review IS NULL OR ss.next_shopify_price_review <= CURRENT_DATE))
         AND ($4::text[] IS NULL OR ss.groupid = ANY($4::text[]))
+        AND ($5::text[] IS NULL OR LOWER(ss.groupid) = ANY($5::text[]))
       -- Due before parked, so the safety cap can only ever trim parked rows (see amz-all-list.js — it bit there first).
       ORDER BY COALESCE(ss.next_shopify_price_review > CURRENT_DATE, false), COALESCE(st.stock, 0) DESC, ss.groupid
       LIMIT $1::int
-    `, [limit, includeParked, STATUSES, stepGroups]);
+    `, [limit, includeParked, STATUSES, stepGroups, styles.length ? styles : null]);
 
     const rows = result.rows.map((r, i) => ({
       rank: i + 1,
