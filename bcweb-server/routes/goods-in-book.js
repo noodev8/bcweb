@@ -108,6 +108,7 @@ const { placed } = require('../utils/orderStatus');
 const { markArrivedFromGoodsIn } = require('../utils/birkTracker');
 const { lookupAmzProduct } = require('../utils/amzShipment');
 const logger = require('../utils/logger');
+const { forgetStockLadder } = require('../utils/stockLadder');   // a stock / sales write drops the remembered ladder (its header)
 
 router.use(verifyToken);
 
@@ -268,6 +269,7 @@ router.post('/', async (req, res) => {
     if (outcome.fail === 'BAD_SHELF') {
       return res.json({ return_code: 'BAD_SHELF', message: 'That is not a shelf a delivery can be put on' });
     }
+    forgetStockLadder();
     return res.json({ return_code: 'SUCCESS', ...outcome });
   } catch (err) {
     logger.error('[goods-in-book] error:', err.message);

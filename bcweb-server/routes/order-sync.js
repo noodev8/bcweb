@@ -35,12 +35,14 @@ const router = express.Router();
 const { verifyToken } = require('../middleware/verifyToken');
 const { runOrderSync } = require('../utils/orderSync');
 const logger = require('../utils/logger');
+const { forgetStockLadder } = require('../utils/stockLadder');   // a stock / sales write drops the remembered ladder (its header)
 
 router.use(verifyToken);
 
 router.post('/', async (req, res) => {
   try {
     const result = await runOrderSync({ by: req.user.display_name });
+    forgetStockLadder();
     return res.json({
       return_code: 'SUCCESS',
       headline: result.headline,

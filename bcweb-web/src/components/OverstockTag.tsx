@@ -8,10 +8,12 @@ Purpose: "I just want to see an overstock tag so I know my mindset for pricing. 
 
 const WHY = 'Overstocked today (Stock ladder): over 4 months’ worth held, or 30+ days here with no sale and 2+ pairs. A low price may be a deliberate markdown.';
 
-export default function OverstockTag({ className = '' }: { className?: string }) {
+// compact = the 10px size of the tags in a dense table cell (Amazon Order's SKU column: No AMZ, Can't get, the rank).
+export default function OverstockTag({ className = '', compact = false }: { className?: string; compact?: boolean }) {
   return (
     <span title={WHY}
-      className={'inline-block rounded border border-amber-400 px-1.5 text-xs font-medium leading-5 text-amber-800 ' + className}>
+      className={'inline-block rounded border border-amber-400 font-sans font-medium text-amber-800 '
+        + (compact ? 'px-1 text-[10px] leading-4 ' : 'px-1.5 text-xs leading-5 ') + className}>
       overstock
     </span>
   );

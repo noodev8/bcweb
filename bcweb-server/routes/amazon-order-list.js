@@ -117,6 +117,11 @@ Purpose: Landing screen for the Amazon Order module — every managed Amazon SKU
          applyCantGet), so this route needs nothing of its own — a list-set mark reads like any other, marked_by 'Rieker list'.
 
 Schema landmines respected: skumap.amzprofit is a junk-prone VARCHAR (2dp string) -> safeNumeric. amzfeed.amzsold is a real integer.
+THE OVERSTOCK TAG (owner, 2026-11-30 — docs/overstock/PLAN.md decision 8): each row's `overstocked` = the Stock ladder's label
+today (utils/stockLadder.js → overstockedCodes, remembered 15 minutes), so a size the order wants that is also overstocked is seen
+(X9165-00-38: Amazon Order's 30-day pace wants it, the ladder's 12-month pace says over). Display only — it changes no
+suggestion and no calculation (owner: "don't change the calculation yet").
+
 amzfeed is FBA-only, READ ONLY. Size = the code's suffix after the last '-' (not RIGHT(code,2), which reads '.5' on a half size). Human name from title.shopifytitle. Requires auth.
 =======================================================================================================================================
 Request Query Params: none (GET)
@@ -141,7 +146,8 @@ Success Response:
       "season": "Summer",                   // skusummary.season (Summer | Winter | Any) — the SUMMER/WINTER search
       "no_supply": false, "no_supply_since": null, "no_supply_until": null, "no_supply_by": null,     // the SIZE's mark
       "on_amazon": true,
-      "amz_rank": 45210 | 0 | null },        // Fashion rank today (0 = none, null = not read) — utils/amzRank.js
+      "amz_rank": 45210 | 0 | null,          // Fashion rank today (0 = none, null = not read) — utils/amzRank.js
+      "overstocked": false },                // THE OVERSTOCK TAG (header) — the Stock ladder's label today
     ...  // profit_30d desc NULLS LAST, code as tiebreak
   ],
   "off_amazon": [ { ...same shape, "on_amazon": false, Amazon-only fields null/0 } ]   // stocked, not listed — see above
@@ -165,6 +171,7 @@ const { NO_SUPPLY_UNTIL_SQL, noSupplySelectSql, noSupplyJoinSql, noSupplyFields 
 const { HOT_SHARE, WARM_MIN_UNIT_PROFIT } = require('../utils/portfolio');
 const { priceForProfit } = require('../utils/amzProfit');
 const { RANK_SOLID, RANK_URGENT } = require('../utils/amzRank');
+const { overstockedCodes } = require('../utils/stockLadder');
 const logger = require('../utils/logger');
 
 router.use(verifyToken);
@@ -216,6 +223,9 @@ const STOCK_CTES = `
 
 router.get('/', async (req, res) => {
   try {
+    // THE OVERSTOCK TAG (header): read alongside the queries below; the no-op catch only stops an unhandled rejection.
+    const overRead = overstockedCodes();
+    overRead.catch(() => {});
     // skumap (amzprofit) and amzfeed (amzsold, amzprice) are both code-grain, so a straight JOIN pairs them one-to-one; skusummary
     // scopes the list to managed products only. profit_30d is computed here, not in SQL, so its "null when unit_profit is unknown"
     // rule sits next to the comment that explains it. Local stock, pending picks, the C3-Amazon staged stock, and not-yet-arrived
@@ -342,6 +352,7 @@ router.get('/', async (req, res) => {
       ORDER BY u.groupid, u.code
     `);
 
+    const overNow = await overRead;
     const toRow = (r, onAmazon) => {
       const units = Number(r.units_30d) || 0;
       const unitProfit = num(r.unit_profit);
@@ -376,6 +387,7 @@ router.get('/', async (req, res) => {
         ...noSupplyFields(r),
         on_amazon: onAmazon,
         amz_rank: r.amz_rank === null || r.amz_rank === undefined ? null : Number(r.amz_rank),
+        overstocked: overNow.has(r.code),   // THE OVERSTOCK TAG (header)
       };
     };
     const rows = result.rows.map((r) => toRow(r, true));

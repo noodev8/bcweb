@@ -231,6 +231,7 @@ CAN'T GET (owner, 2026-09-27; PER SIZE since 2026-11-13) — "I pressed Can't ge
 =======================================================================================================================================
 */
 
+import OverstockTag from '@/components/OverstockTag';
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MagnifyingGlassIcon, XMarkIcon, ArrowPathIcon, ChevronUpIcon, ChevronDownIcon, FireIcon, SunIcon, SparklesIcon, ArrowTrendingUpIcon, ShoppingCartIcon,
@@ -2791,6 +2792,9 @@ function AmazonOrderContent() {
                           #{fmtRankK(r.amz_rank!)}
                         </span>
                       )}
+                      {/* THE OVERSTOCK TAG (owner, 2026-11-30 — docs/overstock/PLAN.md decision 8): the Stock ladder says this size is
+                          overstocked today. Display only — the order suggestion is unchanged ("don't change the calculation yet"). */}
+                      {r.overstocked && <OverstockTag compact />}
                     </span>
                   </td>
                   <td className={'whitespace-nowrap border-l border-slate-100 px-2 py-1.5 text-right ' + (r.local_stock === 0 ? 'text-slate-300' : 'text-slate-700')}>{r.local_stock}</td>

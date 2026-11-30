@@ -66,6 +66,7 @@ const crypto = require('crypto');
 const { withTransaction } = require('../utils/transaction');
 const { verifyToken } = require('../middleware/verifyToken');
 const logger = require('../utils/logger');
+const { forgetStockLadder } = require('../utils/stockLadder');   // a stock / sales write drops the remembered ladder (its header)
 
 router.use(verifyToken);
 
@@ -207,6 +208,7 @@ router.post('/', async (req, res) => {
     if (result === null) {
       return res.json({ return_code: 'NOT_FOUND', message: 'This stock line no longer exists — refresh and try again' });
     }
+    forgetStockLadder();
     return res.json({ return_code: 'SUCCESS', ...result });
   } catch (err) {
     logger.error('[inv-adjust] error:', err.message);

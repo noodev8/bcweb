@@ -37,6 +37,13 @@ OVERSTOCKED — a LABEL on steps 1 and 2, never a step. Two ways on (`over_why`)
 
 STOCK = local #FREE not deleted + amzfeed.amztotal, one number (utils/slowSizes.js). Computed live; nothing stored. READ-ONLY.
 
+REMEMBERED FOR 15 MINUTES (owner, 2026-11-30: "it is not like we are selling every minute … we order once a day"): the ladder
+         costs ~0.5 s (every held SKU), so readStockLadder keeps its answer for CACHE_MINUTES and every screen shares it (Range, the
+         step lists and cards, the overstock tag, Amazon Order). Concurrent callers share one read; a new UK day reads afresh (the
+         idle clocks). Only STOCK and SALES move it — never a price — so pricing never goes stale. forgetStockLadder() drops it on the
+         server's own stock / sales writes (Goods In book / cancel, Inventory adjust, Update Orders pressed); the cron's Update Orders
+         is a separate process and simply waits out the 15 minutes. The answer is SHARED: callers only read it, never change it.
+
 THE OVERSTOCK TAG (owner, 2026-11-30 — docs/overstock/PLAN.md decision 8): "I just want to see an overstock tag so I know my mindset
          for pricing. Once it is not overstocked, the tag simply isn't there." overstockedCodes() is the one answer every price screen
          asks (Amazon cards / list / drill, Buy Box cards, Shopify cards, Style price) — the label above, live, never stored. Display only.
@@ -46,6 +53,8 @@ Exports:
   OVER_COVER_DAYS                        days of cover before Overstocked (4 months)
   ARRIVED_OVER_DAYS, ARRIVED_OVER_UNITS   step 1's Overstocked test: more than 30 days, 2+ pairs
   readStockLadder() -> { today, skus: [{ code, groupid, units, step, idle_days, last_sale, overstocked, over, over_why }] }
+                         (remembered CACHE_MINUTES — header; read only, shared)
+  forgetStockLadder()                    drop the remembered answer (after a stock / sales write)
   overstockedCodes(ladder?) -> Set of codes overstocked NOW (pass a readStockLadder() result already in hand to skip a second read)
 =======================================================================================================================================
 */
@@ -79,7 +88,27 @@ function hadNineMonthGap(datesOldestFirst, today) {
   return false;
 }
 
-async function readStockLadder() {
+// REMEMBERED (header). `cached` = { at, day, promise } — the promise itself, so callers arriving mid-read share it.
+const CACHE_MINUTES = 15;
+let cached = null;
+const londonDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+
+function readStockLadder() {
+  const now = Date.now();
+  const day = londonDay();
+  if (cached && cached.day === day && now - cached.at < CACHE_MINUTES * 60 * 1000) return cached.promise;
+  const entry = { at: now, day, promise: computeStockLadder() };
+  cached = entry;
+  entry.promise.catch(() => { if (cached === entry) cached = null; });   // a failed read is never remembered
+  return entry.promise;
+}
+
+// After a stock / sales write (header). A read already under way is not re-stored, so it can't bring the old answer back.
+function forgetStockLadder() {
+  cached = null;
+}
+
+async function computeStockLadder() {
   const { today, cutoff, sizes } = await readSlowSizes();
   await datedFromFirstArrival(sizes, today, cutoff);
   const codes = sizes.map((s) => s.code);
@@ -136,4 +165,4 @@ async function overstockedCodes(ladder) {
   return new Set(skus.filter((s) => s.overstocked).map((s) => s.code));
 }
 
-module.exports = { STEPS, OVER_COVER_DAYS, ARRIVED_OVER_DAYS, ARRIVED_OVER_UNITS, readStockLadder, overstockedCodes };
+module.exports = { STEPS, OVER_COVER_DAYS, ARRIVED_OVER_DAYS, ARRIVED_OVER_UNITS, readStockLadder, forgetStockLadder, overstockedCodes };

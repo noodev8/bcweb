@@ -59,6 +59,7 @@ const { withTransaction } = require('../utils/transaction');
 const { verifyToken } = require('../middleware/verifyToken');
 const { unmarkArrivedFromGoodsIn } = require('../utils/birkTracker');
 const logger = require('../utils/logger');
+const { forgetStockLadder } = require('../utils/stockLadder');   // a stock / sales write drops the remembered ladder (its header)
 
 router.use(verifyToken);
 
@@ -129,6 +130,7 @@ router.post('/', async (req, res) => {
     if (outcome === null) {
       return res.json({ return_code: 'NOT_FOUND', message: 'That arrival has already been undone' });
     }
+    forgetStockLadder();
     return res.json({ return_code: 'SUCCESS', ...outcome });
   } catch (err) {
     logger.error('[goods-in-cancel] error:', err.message);

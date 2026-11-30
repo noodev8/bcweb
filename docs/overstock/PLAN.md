@@ -91,6 +91,10 @@ price (`utils/sizePrice.js`).
    first (the focus now), Shopify at the same time for the spring. Decision 6's "no longer overstocked" tag and Back to style
    price button on the cards are removed; a markdown still never ends by itself (Back to style price stays on the size price
    screens). The size price's stored kind (decision 2) is unchanged — it still decides Google Shopping ads.
+   **Amazon Order too (owner, 2026-11-30)** — X9165-00-38 was wanted by the order (30-day pace) while overstocked (12-month pace):
+   the tag beside the SKU, display only; the order calculation and the Overstocked rule unchanged ("don't change the calculation
+   yet" — judging a size like this on its recent pace is an open question). To keep the screens quick the ladder is remembered 15
+   minutes (`utils/stockLadder.js` header), dropped on Goods In, Inventory adjust and a pressed Update Orders.
 
 ## The build, in order (built 2026-11-15 — migration `20261115b_size_price_kind.sql` to apply before the server deploy)
 
