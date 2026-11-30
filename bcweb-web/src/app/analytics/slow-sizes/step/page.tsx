@@ -83,8 +83,9 @@ export default function LadderListPage() {
   const t = key ? LIST_TEXT[key] : null;
 
   return (
-    <AppShell backHref={key && !choice && CHOICE_STEPS.includes(key) ? stepChoiceHref(key) : '/analytics/slow-sizes'}
-      backLabel={key && !choice && CHOICE_STEPS.includes(key) ? LIST_TEXT[key].name : 'Range'}
+    // Overstock's choice goes Back to the dashboard (its tile is there), not Range (owner, 2026-11-30).
+    <AppShell backHref={key && !choice && CHOICE_STEPS.includes(key) ? stepChoiceHref(key) : key === 'overstocked' ? '/dashboard' : '/analytics/slow-sizes'}
+      backLabel={key && !choice && CHOICE_STEPS.includes(key) ? LIST_TEXT[key].name : key === 'overstocked' ? 'Dashboard' : 'Range'}
       crumb={<span className="font-medium text-slate-800">{t ? t.name : 'Range list'}</span>}>
       {keyParam !== null && !key && <p className="text-sm text-slate-500">Unknown list — go back to <Link href="/analytics/slow-sizes" className="text-brand-700 hover:underline">Range</Link>.</p>}
       {key && choice && <StepChoice step={key} amzRows={rows} amzLoaded={!!q.data} />}
