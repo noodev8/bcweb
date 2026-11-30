@@ -53,8 +53,8 @@ Agreed 2026-11-15. Sits on top of step 2 (Sold 90) — and since 2026-11-17 on s
 - Worth = the SKU's average selling rate (12-month pace, so summer sellers aren't judged on a winter rate).
 - Even 1 pair over counts. The old "3 pairs over" minimum (`utils/deepSizes.js` MIN_OVER) was never approved by the owner:
   dropped. The code still has it until this is built.
-- **Step 1 too (owner, 2026-11-17):** a SKU **unsold for more than 30 days since it came in, holding 2+ pairs**, is Overstocked;
-  pairs over = held − 1 ("having 1 isn't overstocked, but 2 might be, 5 certainly is"). 60 days was set aside as too close to 90.
+- **Step 1 too (owner, 2026-11-17):** a SKU **unsold for more than 30 days since it came in, holding 3+ pairs**, is Overstocked;
+  pairs over = held − 2 (loosened from 2+ / held − 1 on 2026-11-30) ("having 1 isn't overstocked, but 2 might be, 5 certainly is"). 60 days was set aside as too close to 90.
   Judged per SKU, not per style (owner: "I don't think we should move to style judgement"). The case: D0772-14-40, 2 held, 75 days,
   never sold. First count: 47 SKUs, 26 styles, 69 pairs over. A sale moves it to step 2 (the 4 months' test); none moves it to
   step 3 on day 91, which has no label — one place at a time.

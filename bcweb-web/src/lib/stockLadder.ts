@@ -15,7 +15,7 @@ import type { LadderListKey, LadderWhen } from '@/lib/api';
 export const LIST_TEXT: Record<LadderListKey, { name: string; rule: string }> = {
   arrived: { name: 'Arrived', rule: 'came in from 0 stock' },
   sold: { name: 'Sold 90', rule: 'sold in 90 days' },
-  overstocked: { name: 'Overstocked', rule: "over 4 months' worth · or unsold 30+ days with 2+ pairs" },
+  overstocked: { name: 'Overstocked', rule: "over 4 months' worth · or unsold 30+ days with 3+ in stock" },
   unsold90: { name: 'Unsold 90', rule: '91 to 180 days' },
   unsold180: { name: 'Unsold 180', rule: 'to 9 months' },
   clearance: { name: 'Clearance', rule: '9 months + · until sold out' },
@@ -28,7 +28,7 @@ export const isLadderList = (v: string | null): v is LadderListKey => !!v && v i
 
 // The step's aim for one size — the card's reason line.
 // Overstocked has two ways on (server utils/stockLadder.js → over_why): 'cover' = over 4 months' worth at its pace; 'unsold' = step 1,
-// no sale for 30+ days with 2+ pairs held (owner, 2026-11-17) — then the pairs over are all but one.
+// no sale for 30+ days with 3+ held (owner, 2026-11-17; 3+ from 2026-11-30) — then the pairs over are all but two.
 export function stepAim(key: LadderListKey, idleDays: number, over: number, overWhy?: 'cover' | 'unsold' | null): string {
   switch (key) {
     case 'overstocked': return overWhy === 'unsold'
@@ -55,7 +55,7 @@ export function shopifyStepReason(key: LadderListKey, f: ShopifyStepFacts): stri
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
   if (key === 'arrived') return `Arrived — ${plural(f.onStep, 'size')} waiting for a first sale`;
   // Overstocked (docs/overstock/PLAN.md decision 4): the sizes and the pairs over — what needs to sell. "Over" is beyond 4 months'
-  // worth, or for a size not sold since it came in (30+ days, 2+ held) all but one pair (2026-11-17); the card's table says which.
+  // worth, or for a size not sold since it came in (30+ days, 3+ held) all but two pairs (2026-11-17; 3+ from 2026-11-30); the card's table says which.
   if (key === 'overstocked') return `Overstocked — ${plural(f.onStep, 'size')}, ${plural(f.over ?? 0, 'pair')} over`;
   const aim = STUCK_AIM[key];
   if (!aim) return `${LIST_TEXT[key].name} — ${plural(f.onStep, 'size')}`;

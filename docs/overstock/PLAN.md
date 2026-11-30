@@ -108,5 +108,5 @@ price (`utils/sizePrice.js`).
 
 ## 2026-11-17 — unsold sizes on step 1
 
-The label now also covers a size **not sold in the 30+ days since it came in, holding 2+ pairs** (pairs over = held − 1), per SKU —
+The label now also covers a size **not sold in the 30+ days since it came in, holding 3+ pairs** (pairs over = held − 2; was 2+ / held − 1 until 2026-11-30), per SKU —
 see `docs/stock-ladder.md` → Overstocked. The overstock cards take these sizes unchanged (their Sold 90d reads 0).

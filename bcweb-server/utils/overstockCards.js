@@ -4,7 +4,7 @@ Util: overstockCards   (THE copy of what an OVERSTOCK card shows per size — ow
 =======================================================================================================================================
 Purpose: The overstock cards are the Shopify price cards narrowed to the styles holding an OVERSTOCKED size (the Stock ladder's label —
          utils/stockLadder.js: sold in 90 days and holding more than 4 months' worth at its 12-month pace, or — 2026-11-17 — not sold in
-         the 30+ days since it came in, holding 2+ pairs). Decision 1: one card per STYLE,
+         the 30+ days since it came in, holding 3+ pairs). Decision 1: one card per STYLE,
          with a size price box for each overstocked size beside the style price. This builds those rows (decision 4), for many styles in
          a fixed number of queries. Read by routes/pricing-all-list.js ?step=overstocked.
 

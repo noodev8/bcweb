@@ -32,7 +32,7 @@ OVERSTOCKED — a LABEL on steps 1 and 2, never a step. Two ways on (`over_why`)
          the days it has been here). Judged only once a SKU is past its first 90 days here, as Deep sellers — before that it has no
          fair rate. over = held − 4 months' worth: the pairs to sell off.
   'unsold' (step 1, owner 2026-11-17 — "if not sold in 30 days and we have a number of items in stock"): MORE than 30 days here
-         with no sale and 2+ pairs held. 1 pair is never overstocked; over = held − 1. A first sale moves it to step 2 (the 'cover'
+         with no sale and 3+ pairs held (owner 2026-11-30: loosened from 2+). 1 or 2 pairs is never overstocked; over = held − 2. A first sale moves it to step 2 (the 'cover'
          test then judges it); no sale moves it to step 3 on day 91, where no label is worked out — one place at a time.
 
 STOCK = local #FREE not deleted + amzfeed.amztotal, one number (utils/slowSizes.js). Computed live; nothing stored. READ-ONLY.
@@ -51,7 +51,7 @@ THE OVERSTOCK TAG (owner, 2026-11-30 — docs/overstock/PLAN.md decision 8): "I 
 Exports:
   STEPS                                  [{ step: 1, key: 'arrived' }, … { step: 5, key: 'clearance' }]
   OVER_COVER_DAYS                        days of cover before Overstocked (4 months)
-  ARRIVED_OVER_DAYS, ARRIVED_OVER_UNITS   step 1's Overstocked test: more than 30 days, 2+ pairs
+  ARRIVED_OVER_DAYS, ARRIVED_OVER_UNITS   step 1's Overstocked test: more than 30 days, 3+ pairs
   readStockLadder() -> { today, skus: [{ code, groupid, units, step, idle_days, last_sale, overstocked, over, over_why }] }
                          (remembered CACHE_MINUTES — header; read only, shared)
   forgetStockLadder()                    drop the remembered answer (after a stock / sales write)
@@ -75,7 +75,7 @@ const WINDOW_DAYS = 90;                         // steps 1 and 2
 const UNSOLD_180_DAYS = 180;                    // step 3 ends here
 const OVER_COVER_DAYS = Math.round((365 / 12) * 4);   // 4 months' worth = 122 days
 const ARRIVED_OVER_DAYS = 30;                   // step 1: unsold MORE than this many days …
-const ARRIVED_OVER_UNITS = 2;                   // … holding at least this many pairs = Overstocked (held − 1 over)
+const ARRIVED_OVER_UNITS = 3;                   // … holding at least this many pairs = Overstocked (held − 2 over)
 
 const day = (x) => { const [y, m, d] = x.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
 
@@ -144,7 +144,7 @@ async function computeStockLadder() {
     let over = 0;
     let overWhy = null;
     if (step === 1 && s.idle_days > ARRIVED_OVER_DAYS && s.units >= ARRIVED_OVER_UNITS) {
-      over = s.units - 1;
+      over = s.units - 2;
       overWhy = 'unsold';
     }
     if (step === 2) {
