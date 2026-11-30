@@ -1482,7 +1482,7 @@ export default function LocationsBoard() {
                       <input
                         ref={scanRef}
                         value={scanValue}
-                        onChange={(e) => setScanValue(e.target.value)}
+                        onChange={(e) => setScanValue(e.target.value.toUpperCase())}
                         onKeyDown={onScanKey}
                         autoFocus
                         placeholder={transfer ? 'Scan another pair, or the rack they go on' : verb.hint(rack.location)}
