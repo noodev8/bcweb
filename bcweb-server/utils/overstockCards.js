@@ -16,8 +16,8 @@ Per overstocked size, size order:
   sold90    units sold in the last 90 days, ANY channel, net of returns — shows it IS selling (0 = the unsold kind)
 
 The size price in force (own_price / own_kind) is on the card's own size list (utils/shopifyCards.js) — not repeated here.
-ONLY sizes overstocked NOW (decision 6): a size that sold down to 4 months' worth drops off, its markdown (if any) stays, and the normal
-Shopify cards carry the "no longer overstocked" reminder.
+ONLY sizes overstocked NOW (decision 6): a size that sold down to 4 months' worth drops off, its markdown (if any) stays (decision 6); the
+price screens' "overstock" tag (decision 8, 2026-11-30) goes with it.
 =======================================================================================================================================
 */
 

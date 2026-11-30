@@ -29,8 +29,8 @@ THE RULES (owner decisions, 2026-11-08):
   - KIND (owner, 2026-11-15 — docs/overstock/PLAN.md decision 2): every size price remembers where it was set —
       'clearance'  a dead size (the drill's Size prices panel, the Clearance screen); the default, and every row before that day;
       'overstock'  an overstock markdown from the overstock cards (POST /pricing-overstock-set) — a size still SELLING, so it keeps its
-                   paid Shopping ads. It never ends by itself when the size stops being overstocked (decision 6): the normal Shopify
-                   cards say "no longer overstocked" beside it, with Back to style price.
+                   paid Shopping ads. It never ends by itself when the size stops being overstocked (decision 6). Since 2026-11-30
+                   (decision 8) the cards show only an "overstock" tag while the size is overstocked today — no reminder after.
     Setting a size price again sets its kind to the new one (the last press decides).
   - ITS OWN LOG (shopify_size_price_log), never price_change_log — ~10 screens read that as the STYLE's price history. Every row is
     born with google_pushed_at NULL and the sweep re-sends that style: an ENDED size price must reach Google too, or the supplemental

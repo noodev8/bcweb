@@ -276,9 +276,7 @@ function StepChoice({ step, amzRows, amzLoaded }: { step: LadderListKey; amzRows
           {fig(tally.total)} SKUs = {fig(tally.amz)} on Amazon cards + {fig(tally.shop)} on Shopify cards + {fig(tally.neither)} {text.neither}
         </p>
       )}
-      {step !== 'arrived' && (
-        <Link href={stepListHref(step)} className="self-start text-sm text-slate-500 hover:text-slate-700 hover:underline">The Amazon sizes as a list →</Link>
-      )}
+      {/* "The Amazon sizes as a list →" removed (owner, 2026-11-30: "We don't use that anymore") — the Amazon door opens the cards. */}
       {(deck.error || shop.error) && (
         <div className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{(deck.error ?? shop.error)?.message}</div>
       )}

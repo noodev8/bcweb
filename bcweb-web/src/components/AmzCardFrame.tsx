@@ -34,6 +34,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import BrandRrpNote from '@/components/BrandRrpNote';
+import OverstockTag from '@/components/OverstockTag';
 import type { AmzBuyBoxFeatured, AmzBuyBoxOffer, AmzLastChange } from '@/lib/api';
 
 const IMAGE_BASE = 'https://images.brookfieldcomfort.com/';
@@ -71,6 +72,7 @@ export interface AmzCardFrameProps {
   code: string; groupid: string | null; size: string | null; title: string | null; brand: string | null; imagename: string | null;
   asin?: string | null;                               // the Amazon badge opens the product page on amazon.co.uk (owner, 2026-11-26)
   counter?: string;                                   // "2 of 35"
+  overstocked?: boolean;                              // THE OVERSTOCK TAG by the code (owner, 2026-11-30 — components/OverstockTag)
   links: { href: string; label: string; external?: boolean; title?: string }[];
   status?: ReactNode;                                 // search cards: due / not due
   reason?: ReactNode;                                 // one line above the price
@@ -173,6 +175,7 @@ export default function AmzCardFrame(p: AmzCardFrameProps) {
                   className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-800 hover:bg-amber-200">Amazon</a>
               : <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-amber-800">Amazon</span>}
             <span className="font-mono text-base font-semibold text-slate-900">{p.code}</span>
+            {p.overstocked && <OverstockTag />}
             {p.counter && <span className="text-xs tabular-nums text-slate-400">{p.counter}</span>}
           </div>
           <div className="mt-0.5 truncate text-sm text-slate-600" title={p.title || undefined}>{p.title || '—'}<span className="ml-2 text-slate-400">{p.brand}</span></div>

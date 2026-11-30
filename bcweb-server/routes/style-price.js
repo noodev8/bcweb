@@ -22,6 +22,9 @@ PER CHANNEL, PER SIZE — `open` = the screen may set a price there (else the ce
   — the Style / material defaults for the List form, its readiness (`missing`) and the sizes it would list. Read WITHOUT a live eBay
   read (fast); /ebay-list re-checks eBay live at the moment of listing, so a listing made outside BCWEB is still caught there.
 
+OVERSTOCK (owner, 2026-11-30 — docs/overstock/PLAN.md decision 8): each row's `overstocked` = the Stock ladder's label today
+  (utils/stockLadder.js → overstockedCodes), for the small tag by the size. Display only.
+
 Sizes come from skumap (full range, sold-out sizes read 0 — CLAUDE.md), one row per code (DISTINCT ON — skumap can hold 2+ per code).
 Requires auth.
 =======================================================================================================================================
@@ -35,7 +38,7 @@ Success Response:
               "ebay": { "item_id": "2876…" | null, "uplift": 4.5 },
               "ebay_list": null | { "status": "ready"|"todo"|"missing", "missing": [...], "style": "Trainer", "material": "Leather"|null,
                                     "sizes": { "<code>": 40.79 } } },     // code -> the List's default price (utils/ebayListingRules.js)
-  "rows": [ { "code", "size", "local": 3, "fba": 2,
+  "rows": [ { "code", "size", "local": 3, "fba": 2, "overstocked": false,
               "shopify": { "open": true, "size_price": null, "kind": null },
               "amazon":  { "open": true, "price": 41.99, "fbafee": 3.06, "review": null },
               "ebay":    { "state": "on", "open": true, "price": 44.49 } } ] }
@@ -55,6 +58,7 @@ const { query } = require('../database');
 const { verifyToken } = require('../middleware/verifyToken');
 const { safeNumeric } = require('../utils/sql');
 const { ACTIVE_SQL, stockSql } = require('../utils/sizePrice');
+const { overstockedCodes } = require('../utils/stockLadder');
 const { loadCandidates } = require('../utils/ebayCandidates');
 const { SHOPIFY_UPLIFT } = require('../utils/ebayListingRules');
 const logger = require('../utils/logger');
@@ -67,6 +71,9 @@ router.get('/', async (req, res) => {
   try {
     const groupid = (req.query.groupid || '').trim();
     if (!groupid) return res.json({ return_code: 'MISSING_FIELDS', message: 'groupid is required' });
+    // OVERSTOCK (header): the ladder read runs alongside the reads below; the no-op catch only stops an unhandled rejection.
+    const overRead = overstockedCodes();
+    overRead.catch(() => {});
 
     // NB: no backticks inside these SQL template literals (CLAUDE.md).
     const head = await query(`
@@ -136,6 +143,7 @@ router.get('/', async (req, res) => {
       }
     }
 
+    const overNow = await overRead;
     const rows = r.rows.map((x) => {
       const ebayState = h.birk ? 'never' : x.on_ebay ? 'on' : h.ebay_item ? 'style' : 'could';
       return {
@@ -143,6 +151,7 @@ router.get('/', async (req, res) => {
         size: x.sizedisplay || x.eu || x.code,
         local: Number(x.local) || 0,
         fba: Number(x.fba) || 0,
+        overstocked: overNow.has(x.code),   // OVERSTOCK (header) — the tag
         shopify: { open: Number(x.stock) > 0, size_price: num(x.size_price), kind: x.size_kind || null },
         amazon: { open: !!x.amz_listed, price: num(x.amz_price), fbafee: num(x.fbafee), review: x.amz_review || null },
         ebay: {

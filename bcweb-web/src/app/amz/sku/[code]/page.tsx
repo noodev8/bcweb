@@ -30,6 +30,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { useScopedState } from '@/lib/useScopedState';
 import { useAmzBasket } from '@/contexts/AmzBasketContext';
+import OverstockTag from '@/components/OverstockTag';
 
 export default function AmzDrillPage() {
   return (
@@ -192,6 +193,8 @@ function DrillContent() {
           <CopyButton value={data.header.amz_sku} label="Amazon SKU" />
         </span>
       )}
+      {/* THE OVERSTOCK TAG (owner, 2026-11-30 — docs/overstock/PLAN.md decision 8): today's Stock ladder label */}
+      {data.header.overstocked && <OverstockTag />}
     </div>
   );
 

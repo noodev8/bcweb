@@ -36,12 +36,17 @@ OVERSTOCKED — a LABEL on steps 1 and 2, never a step. Two ways on (`over_why`)
          test then judges it); no sale moves it to step 3 on day 91, where no label is worked out — one place at a time.
 
 STOCK = local #FREE not deleted + amzfeed.amztotal, one number (utils/slowSizes.js). Computed live; nothing stored. READ-ONLY.
+
+THE OVERSTOCK TAG (owner, 2026-11-30 — docs/overstock/PLAN.md decision 8): "I just want to see an overstock tag so I know my mindset
+         for pricing. Once it is not overstocked, the tag simply isn't there." overstockedCodes() is the one answer every price screen
+         asks (Amazon cards / list / drill, Buy Box cards, Shopify cards, Style price) — the label above, live, never stored. Display only.
 =======================================================================================================================================
 Exports:
   STEPS                                  [{ step: 1, key: 'arrived' }, … { step: 5, key: 'clearance' }]
   OVER_COVER_DAYS                        days of cover before Overstocked (4 months)
   ARRIVED_OVER_DAYS, ARRIVED_OVER_UNITS   step 1's Overstocked test: more than 30 days, 2+ pairs
   readStockLadder() -> { today, skus: [{ code, groupid, units, step, idle_days, last_sale, overstocked, over, over_why }] }
+  overstockedCodes(ladder?) -> Set of codes overstocked NOW (pass a readStockLadder() result already in hand to skip a second read)
 =======================================================================================================================================
 */
 
@@ -125,4 +130,10 @@ async function readStockLadder() {
   return { today, skus };
 }
 
-module.exports = { STEPS, OVER_COVER_DAYS, ARRIVED_OVER_DAYS, ARRIVED_OVER_UNITS, readStockLadder };
+// THE OVERSTOCK TAG (header): the codes carrying the Overstocked label today.
+async function overstockedCodes(ladder) {
+  const { skus } = ladder ?? await readStockLadder();
+  return new Set(skus.filter((s) => s.overstocked).map((s) => s.code));
+}
+
+module.exports = { STEPS, OVER_COVER_DAYS, ARRIVED_OVER_DAYS, ARRIVED_OVER_UNITS, readStockLadder, overstockedCodes };

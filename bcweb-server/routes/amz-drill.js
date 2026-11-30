@@ -31,7 +31,8 @@ Success Response:
     "price": 37.99, "cost": 15.99, "fbafee": 3.06, "rrp": 45.00,
     "floor": 19.05,                            // cost + FBA fee (breakeven)
     "margin": 18.94, "margin_pct": 50,         // net = price - cost - FBA fee, and as % of price (null if any part unknown)
-    "fba_live": 96, "fba_inbound": 0
+    "fba_live": 96, "fba_inbound": 0,
+    "overstocked": false                       // the Stock ladder's Overstocked label today — the tag (docs/overstock/PLAN.md decision 8)
   }
 }
 =======================================================================================================================================
@@ -53,6 +54,7 @@ const VAT_MULTIPLIER = 1.2;
 const { query } = require('../database');
 const { verifyToken } = require('../middleware/verifyToken');
 const { safeNumeric } = require('../utils/sql');
+const { overstockedCodes } = require('../utils/stockLadder');
 const logger = require('../utils/logger');
 
 router.use(verifyToken);
@@ -66,6 +68,9 @@ router.get('/', async (req, res) => {
       return res.json({ return_code: 'MISSING_FIELDS', message: 'code is required' });
     }
 
+    // THE OVERSTOCK TAG (header): the ladder read alongside the header query; the no-op catch only stops an unhandled rejection.
+    const overRead = overstockedCodes();
+    overRead.catch(() => {});
     // ---- Header: economics for this SKU. amzfeed is the Amazon/FBA truth (price, fee, stock); cost/rrp live on skusummary. ----
     const headerResult = await query(`
       SELECT a.code, a.groupid, sk.segment, SUBSTRING(a.code FROM '[^-]*$') AS size, a.sku AS amz_sku,
@@ -131,6 +136,7 @@ router.get('/', async (req, res) => {
       margin_pct: marginPct,
       fba_live: Number(h.fba_live),
       fba_inbound: Number(h.fba_inbound),
+      overstocked: (await overRead).has(h.code),
     };
 
     return res.json({ return_code: 'SUCCESS', header });

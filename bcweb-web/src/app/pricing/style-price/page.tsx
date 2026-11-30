@@ -40,6 +40,7 @@ Nothing blocks a price: below cost (Amazon: cost + FBA fee; eBay/Shopify: cost) 
 */
 
 import { Suspense, useMemo, useState } from 'react';
+import OverstockTag from '@/components/OverstockTag';   // THE OVERSTOCK TAG (owner, 2026-11-30): today's Stock ladder label, by the size
 import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
@@ -459,7 +460,7 @@ function Editor({ header: h, rows, onCommitted, onReset }: {
               const none = !r.local && !r.fba;
               return (
                 <tr key={r.code} className="align-top">
-                  <td className={'whitespace-nowrap px-4 py-2.5 ' + (none ? 'text-slate-400' : 'text-slate-800')} title={r.code}>{r.size}</td>
+                  <td className={'whitespace-nowrap px-4 py-2.5 ' + (none ? 'text-slate-400' : 'text-slate-800')} title={r.code}>{r.size}{r.overstocked && <OverstockTag className="ml-2" />}</td>
                   <td className={'px-2 py-2.5 text-right tabular-nums ' + (r.local ? 'text-slate-800' : 'text-slate-300')}>{r.local}</td>
                   <td className={'px-2 py-2.5 text-right tabular-nums ' + (r.fba ? 'text-slate-800' : 'text-slate-300')}>{r.fba}</td>
                   <td className="px-4 py-2">

@@ -30,6 +30,11 @@ Purpose: Amazon Pricing's home list — EVERY in-stock Amazon SKU, not one segme
          DAILY reads this route twice in one: "Amazon due" = `total` of the due list, "Buy Box moves" = `buybox_moves` (the Chilled
          cards, utils/amzDue.js → buyBoxMoves) — sent on every response.
 
+THE OVERSTOCK TAG (owner, 2026-11-30 — docs/overstock/PLAN.md decision 8): every row carries `overstocked` (the Stock ladder's label
+         today, utils/stockLadder.js → overstockedCodes) for the small tag on the cards and the list — "so I know my mindset for
+         pricing". Read alongside the main query; skipped on Daily's count call (limit=1, no rows shown); one ladder read shared with
+         ?step=. Display only.
+
 Requires auth.
 =======================================================================================================================================
 Request: GET /amz-all-list[?parked=include][&half=review][&limit=N][&q=text][&g=groupid][&cards=1][&step=key[&when=w]][&lost=part][&new=1]
@@ -80,7 +85,7 @@ Success Response:
   "done_today": { "due": 58, "buybox": 0 },                  // sizes worked today — Daily's ticks
   "rows": [ { "rank": 1, "code": "…-38", "amz_sku": "…", "groupid": "…", "size": "38", "title": "…", "brand": "…", "price": 42.5,
               "rrp": 60, "fba": 4, "fba_inbound": 0, "units": 3, "u7": 1, "last_sold": "2026-10-20", "next_review": null, "parked": false,
-              "due_by": "review", "bb_answer": null, "bb_reason": null }, ... ]
+              "due_by": "review", "bb_answer": null, "bb_reason": null, "overstocked": false }, ... ]
 }
 =======================================================================================================================================
 Return Codes:
@@ -106,6 +111,7 @@ const { matchesSearch, matchesStyle, profitLine, readDeck, lastChanges } = requi
 const { amzProfit, priceForProfit, breakevenPrice } = require('../utils/amzProfit');
 const { SETTINGS } = require('../utils/amzPricingStandard');
 const { stepMembers, whenOf, WHEN_KEYS } = require('../utils/stockLadderList');
+const { readStockLadder, overstockedCodes } = require('../utils/stockLadder');
 const { LOST_PARTS, lostPart, countsForHeadline, readScreen } = require('../utils/amzBuyBox');
 const logger = require('../utils/logger');
 
@@ -125,7 +131,11 @@ router.get('/', async (req, res) => {
     const withCards = req.query.cards === '1';
     const stepKey = typeof req.query.step === 'string' && req.query.step ? req.query.step : null;
     const when = WHEN_KEYS.includes(req.query.when) ? req.query.when : 'all';
-    const ladder = stepKey ? await stepMembers(stepKey) : null;
+    // THE OVERSTOCK TAG (header): the ladder read starts now and runs alongside the main query; Daily's count call (limit=1) skips it.
+    // The no-op catch only stops an unhandled rejection while it waits — awaiting it below still throws.
+    const ladderRead = limit > 1 || stepKey ? readStockLadder() : null;
+    ladderRead?.catch(() => {});
+    const ladder = stepKey ? await stepMembers(stepKey, await ladderRead) : null;
     if (stepKey && !ladder) return res.json({ return_code: 'INVALID_STEP', message: 'Unknown Stock ladder list' });
     // WHERE WE DON'T HAVE THE BUY BOX (header, ?lost=): the part's sizes by THE split, code -> price gap.
     const newOnly = req.query.new === '1';
@@ -209,6 +219,7 @@ router.get('/', async (req, res) => {
     const total = judged.length;
     const outOfStock = judged.filter((x) => x.r.oos === true).length;
 
+    const overNow = ladderRead ? await overstockedCodes(await ladderRead) : null;
     const rows = judged.slice(0, limit).map(({ r, d, when: w }, i) => ({
       rank: i + 1,
       code: r.code,
@@ -236,6 +247,7 @@ router.get('/', async (req, res) => {
       bb_rivals: r.bb_rivals === null || r.bb_rivals === undefined ? null : Number(r.bb_rivals),
       bb_holder: r.bb_holder || null,
       bb_read_at: r.bb_read_at || null,
+      overstocked: overNow ? overNow.has(r.code) : false,   // THE OVERSTOCK TAG (header) — today's label, display only
       ...(ladder ? {
         when: w,
         ladder_idle_days: ladder.members.get(r.code).idle_days,   // days without a sale (utils/stockLadder.js, Range's idle clock)

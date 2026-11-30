@@ -81,6 +81,17 @@ price (`utils/sizePrice.js`).
    All | Due switch). The line under the doors: "71 SKUs = 71 on Shopify cards, 10 of them also at Amazon" (Shopify sells the pairs at
    Amazon too). No menu entry, no Daily figure — later, if the cards earn it.
 
+8. **THE OVERSTOCK TAG replaces decision 6's reminder (owner, 2026-11-30).** The worry: a size marked down for overstock is seen
+   again (by the owner or Summer) and put straight back up as "too low". Owner: "I just want to see an 'overstock' tag so I know my
+   mindset for pricing. Once it is not overstocked, the tag simply isn't there" — and not "no longer overstocked". So: a small
+   **overstock** tag (`components/OverstockTag`) wherever a size is priced — every Amazon card (due, search / Price these, step,
+   Buy Box, new), the Amazon Pricing list, the Amazon full price screen, the Shopify cards' Size price line and the Style price screen.
+   It is the Stock ladder's label TODAY (`utils/stockLadder.js → overstockedCodes`): live, nothing stored, display only — it
+   blocks nothing and changes no suggestion (the Buy Box raise on an overstocked size is left as is, a question for later). Amazon
+   first (the focus now), Shopify at the same time for the spring. Decision 6's "no longer overstocked" tag and Back to style
+   price button on the cards are removed; a markdown still never ends by itself (Back to style price stays on the size price
+   screens). The size price's stored kind (decision 2) is unchanged — it still decides Google Shopping ads.
+
 ## The build, in order (built 2026-11-15 — migration `20261115b_size_price_kind.sql` to apply before the server deploy)
 
 1. **Size price kind** — `shopify_size_price.kind` ('clearance' | 'overstock', existing rows 'clearance'; the log too). `utils/sizePrice.js`

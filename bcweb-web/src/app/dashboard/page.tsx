@@ -143,8 +143,10 @@ const GROUPS: Group[] = [
       { title: 'Add / Modify', subtitle: 'Edit or create a product', description: 'Find an existing product to edit, or create a new one.', href: '/products', icon: TagIcon },
       { title: 'Missing Images', subtitle: 'Products with one image', description: 'Every Shopify product with a single image, Winners and in-stock first.', href: '/images-missing', icon: PhotoIcon },
       { title: 'Stock Position', subtitle: 'Are we selling what we buy?', description: 'Stock in and out, 90-day stock against a year ago, stock held against stock sold.', href: '/analytics/stock-position', icon: ScaleIcon },
+      // Range (owner, 2026-11-30): its % left Daily, so the screen's door is here (Products & stock, not Admin) — on no other group.
+      { title: 'Range', subtitle: 'Stock ladder', description: 'Every SKU held on the five stock ladder steps — sold, new, stuck, overstocked.', href: '/analytics/slow-sizes', icon: PresentationChartLineIcon },
       // Deep sellers (2026-11-06) is NOT a tile: it opens from Range's green panel (owner), like Range's own lists — one door, no duplicates.
-      // Slow movers LEFT THE MENU 2026-11-06 — it is on Daily now (the Range card), and a Daily screen is never repeated here.
+      // Slow movers LEFT THE MENU 2026-11-06 for the Daily Range card; that card left Daily 2026-11-30, so Range is the tile above.
       // eBay listings (2026-11-01) — read only for now: what's live on eBay, checked against our stock. Next to Slow movers: eBay is
       // where the clearance stock goes.
       { title: 'eBay listings', subtitle: "What's live on eBay", description: 'Every live eBay listing, read from eBay and checked against our stock and the postage rules.', href: '/ebay', icon: GlobeAltIcon },
@@ -283,8 +285,6 @@ function Daily() {
   // as Range's screen, so the two always agree. Up only when SKUs sell; new stock (step 1) pulls it down until it sells, the same
   // signal New stuff gives. (Was Slow movers' Sold part, lib/slowBands, 2026-11-06 — that also counted restocks not yet sold.)
   const ladder = useApiQuery('analytics-stock-ladder', () => getStockLadder());
-  const range = ladder.data ? { sold: ladder.data.steps.find((x) => x.key === 'sold')?.skus ?? 0, held: ladder.data.held.skus } : null;
-  const rangePct = range ? `${range.held > 0 ? Math.round((range.sold / range.held) * 100) : 0}%` : null;
   // OVERSTOCK (owner, 2026-11-26): Range's Overstocked count as a % of every SKU held (the same ladder read), so it sits beside Range.
   // This one is to keep LOW. Opens the Overstocked two-door page (Amazon | Shopify cards, both on All).
   const over = ladder.data ? { skus: ladder.data.overstocked.skus, held: ladder.data.held.skus } : null;
@@ -361,11 +361,10 @@ function Daily() {
             sold -> New Additions; Range — of every size we hold the % sold in the last 90 days -> the Slow movers front screen. Selling
             a new SKU moves it into the Range's sold part, so pushing the first lifts the second. */}
         <div className={jobCell + ' lg:col-span-3'}>
-          <TileHead icon={SparklesIcon} title="Selling" sub="New stuff and Range high, Overstock low" />
-          <div className="mt-auto grid grid-cols-3 gap-2 pt-4">
+          {/* Range's % taken off Daily (owner, 2026-11-30): New stuff and Overstock only; Range opens from the Admin group. */}
+          <TileHead icon={SparklesIcon} title="Selling" sub="New stuff high, Overstock low" />
+          <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
             <CountLink href="/analytics/new-additions" label="New stuff" n={soldPct} unit={newSkus ? `${newSkus.sold} of ${newSkus.total} new` : 'new SKUs'} />
-            <CountLink href="/analytics/slow-sizes" label="Range" n={rangePct}
-              unit={range ? `${range.sold.toLocaleString('en-GB')} of ${range.held.toLocaleString('en-GB')} held` : 'held'} />
             <CountLink href={stepChoiceHref('overstocked')} label="Overstock" n={overPct}
               unit={over ? `${over.skus.toLocaleString('en-GB')} of ${over.held.toLocaleString('en-GB')} held` : 'held'} />
           </div>

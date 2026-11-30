@@ -51,8 +51,9 @@ Request: GET /pricing-all-list[?parked=include][&limit=N][&cards=1][&step=<ladde
            ladder's label on steps 1–2 — any other size may be selling, that's the point: the overstocked ones get a SIZE price, never the
            style). step_skus = the overstocked codes; each row also carries `over_sizes` (utils/overstockCards.js — held, at Amazon,
            pairs over, sold 90d per overstocked size, size order).
-  cards=1 also marks, on each size with a size price in force, `own_kind` (clearance | overstock) and — only when an overstock one is
-           on the page — `overstocked` (is the size overstocked NOW), for the "no longer overstocked" reminder (decision 6).
+  cards=1 also marks, on each size with a size price in force, `own_kind` (clearance | overstock), and on EVERY size `overstocked`
+           (the Stock ladder's label today, utils/stockLadder.js → overstockedCodes) — THE OVERSTOCK TAG on the card (owner,
+           2026-11-30, docs/overstock/PLAN.md decision 8: it replaced decision 6's "no longer overstocked" reminder).
 
 Success Response:
 {
@@ -78,7 +79,7 @@ const { parseListLimit, parseStyleList } = require('../utils/listLimit');
 const { STATUSES, channelFilterSql } = require('../utils/portfolioStatus');
 const logger = require('../utils/logger');
 const { cardDetails } = require('../utils/shopifyCards');
-const { STEPS, readStockLadder } = require('../utils/stockLadder');
+const { STEPS, readStockLadder, overstockedCodes } = require('../utils/stockLadder');
 const { lastNetSales } = require('../utils/onShelf');
 const { overstockSizes } = require('../utils/overstockCards');
 
@@ -198,11 +199,11 @@ router.get('/', async (req, res) => {
       const details = await cardDetails({ query }, rows.map((r) => r.groupid));
       for (const r of rows) r.card = details.byGroup[r.groupid] ?? null;
       benchmarkDay = details.benchmarkDay;
-      // NO LONGER OVERSTOCKED (decision 6): only when an overstock markdown is on the page is the ladder read for it.
-      const marked = rows.flatMap((r) => (r.card?.sizes ?? []).filter((z) => z.own_kind === 'overstock'));
-      if (marked.length) {
-        const now = new Set((await readStockLadder()).skus.filter((s) => s.overstocked).map((s) => s.code));
-        for (const z of marked) z.overstocked = now.has(z.code);
+      // THE OVERSTOCK TAG (header, decision 8): every size on the cards, today's label.
+      const sizes = rows.flatMap((r) => r.card?.sizes ?? []);
+      if (sizes.length) {
+        const now = await overstockedCodes();
+        for (const z of sizes) z.overstocked = now.has(z.code);
       }
     }
     return res.json({ return_code: 'SUCCESS', total, truncated: rows.length < total, out_of_stock: outOfStock, rows,

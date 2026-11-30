@@ -117,6 +117,7 @@ export interface AmzWinnerRow {
   bb_rivals?: number | null;    // 0 = Alone
   bb_holder?: string | null;
   bb_read_at?: string | null;   // UK time, "12 Nov 13:28"
+  overstocked?: boolean;        // /amz-all-list only: the Stock ladder's Overstocked label today — THE OVERSTOCK TAG (components/OverstockTag)
   // THE one Amazon "due" rule (server utils/amzDue.js, PLAN.md decision 26) — sent by every Amazon list (all, status, Selling | Stuck):
   // which half decides this size, and (Buy Box half) its Chilled answer. `parked` then means NOT DUE by that rule.
   due_by?: 'buybox' | 'review';
@@ -195,6 +196,7 @@ export interface AmzDrillHeader {
   fba_live: number; fba_inbound: number;
   match_amazon: boolean;                 // read-only: the parent STYLE auto-matches its Shopify price to Amazon lowest in-stock
   next_review: string | null;            // YYYY-MM-DD or null
+  overstocked: boolean;                  // the Stock ladder's Overstocked label today — THE OVERSTOCK TAG
 }
 // VelocityWeek is the weekly-pace shape the Shopify drill still returns (drill-evidence-spec §4). Zero-filled, oldest→newest. profit is
 // NET (from sales.profit). No screen renders it since both drills dropped their supporting detail.
@@ -485,7 +487,7 @@ export interface ShopifyCardSize {
   benchmark: number | null;      // Google's price benchmark for this size (others' click-weighted average); null = none
   own_price: number | null;      // a size price in force (utils/sizePrice.js); null = sells at the style price
   own_kind?: 'clearance' | 'overstock' | null;   // where that size price was set (docs/overstock/PLAN.md decision 2)
-  overstocked?: boolean;         // only on an overstock size price: is the size overstocked NOW (decision 6 — the reminder)
+  overstocked?: boolean;         // the Stock ladder's Overstocked label today, every size — THE OVERSTOCK TAG (decision 8)
 }
 // One OVERSTOCKED size on an overstock card (server utils/overstockCards.js): pairs held (local + Amazon), of them at Amazon, pairs over
 // 4 months' worth, units sold in 90 days (any channel, net).
@@ -847,6 +849,7 @@ export interface AmzLastChange { at: string; by: string | null; old_price: numbe
 export interface AmzDeckCard {
   deck: AmzDeckKind; group: AmzBuyBoxGroup; code: string; groupid: string | null; title: string | null; brand: string | null; asin: string | null;
   imagename: string | null; read_at: string;
+  overstocked?: boolean;               // /amz-buybox-deck: the Stock ladder's Overstocked label today — THE OVERSTOCK TAG
   live: number; total: number; sold30: number; weeks_left: number | null;
   landed_ago: number | null;           // New only: days since the size first landed at Amazon
   on_order: number; at_home: number;   // placed with the supplier, not arrived · sellable local stock — shown, never in the suggestion
@@ -5578,6 +5581,7 @@ export function listOnEbay(groupid: string, prices: Record<string, number>, styl
 // clearSizePrice, applyAmzPrice, markAmzReviewed, parkStyle, setEbaySizePrice, listOnEbay).
 export interface StylePriceRow {
   code: string; size: string; local: number; fba: number;
+  overstocked: boolean;          // the Stock ladder's Overstocked label today — THE OVERSTOCK TAG
   shopify: { open: boolean; size_price: number | null; kind: string | null };
   amazon: { open: boolean; price: number | null; fbafee: number | null; review: string | null };
   ebay: { state: 'never' | 'on' | 'style' | 'could'; open: boolean; price: number | null };

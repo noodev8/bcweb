@@ -16,8 +16,9 @@ Purpose: Shopify pricing in the Amazon cards' way (components/AmzPriceCards), wi
          box (starts at its size price in force, else the style price — decision 3) · profit a pair. SET saves the style price and
          every changed size together with the review date (POST /pricing-overstock-set — decision 5; below the style price = an
          overstock size price, at or above it = back to the style price). Set is red when only sizes go down.
-         NO LONGER OVERSTOCKED (decision 6): on every card, a size whose OVERSTOCK size price is in force but which is no longer
-         overstocked gets a small tag and a Back to style price button (POST /pricing-size-price-clear) on its Size price line.
+         THE OVERSTOCK TAG (decision 8, owner 2026-11-30 — replaced decision 6's "no longer overstocked" + Back to style price): on
+         the Size price line, a size overstocked TODAY carries the small overstock tag (components/OverstockTag); once it isn't, the
+         tag simply isn't there.
          And a REASON LINE (owner, same day: "will I know why it is there?") — lib/stockLadder → shopifyStepReason, from the row's
          step_skus / step_idle_days.
          ?g=a,b,c (Inventory's PRICE THESE, owner 2026-11-29 — lib/priceThese.ts): only those styles, every one walked as Due off
@@ -55,7 +56,8 @@ import AppShell from '@/components/AppShell';
 import ShopifyCardFrame from '@/components/ShopifyCardFrame';
 import EbayCardLine from '@/components/EbayCardLine';
 import { LastChangeLine, money } from '@/components/AmzCardFrame';
-import { applyPrice, clearSizePrice, getShopifyCards, parkStyle, setOverstockCard, type LadderListKey, type OverstockSize, type ShopifyCardRow, type ShopifyCardSize, type SizePriceEnded } from '@/lib/api';
+import OverstockTag from '@/components/OverstockTag';
+import { applyPrice, getShopifyCards, parkStyle, setOverstockCard, type LadderListKey, type OverstockSize, type ShopifyCardRow, type ShopifyCardSize, type SizePriceEnded } from '@/lib/api';
 import { REVIEW_PERIODS, seasonPark } from '@/lib/reviewPeriods';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { useUrlParam } from '@/lib/useUrlParam';
@@ -483,7 +485,7 @@ function Card({ row, all, reason, n, of, busy, done, review, onReview, showSizes
               {ownPrices.map((s) => (
                 <span key={s.code}>
                   {s.size} at {money(s.own_price)} ({s.stock + s.fba} in stock)
-                  {s.own_kind === 'overstock' && s.overstocked === false && <BackToStyle code={s.code} />}
+                  {s.overstocked && <OverstockTag className="ml-1.5" />}
                 </span>
               ))}
             </span>
@@ -543,27 +545,5 @@ function Card({ row, all, reason, n, of, busy, done, review, onReview, showSizes
         <span className="text-slate-500">at this price the size {ending.map((s) => s.size).join(', ')} price ends</span>
       ) : null}
     />
-  );
-}
-
-// BACK TO STYLE PRICE (decision 6): an overstock markdown on a size that is no longer overstocked — a small tag and one button. Ends the
-// size price (POST /pricing-size-price-clear, which pushes to Shopify itself); the card's own Set / Leave still move the review date.
-function BackToStyle({ code }: { code: string }) {
-  const { logout } = useAuth();
-  const [state, setState] = useState<'idle' | 'busy' | 'done' | 'err'>('idle');
-  async function back() {
-    setState('busy');
-    const res = await clearSizePrice(code);
-    if (res.return_code === 'UNAUTHORIZED') { logout(); return; }
-    setState(res.success ? 'done' : 'err');
-  }
-  if (state === 'done') return <span className="ml-1.5 text-emerald-700">· back to the style price</span>;
-  return (
-    <span className="ml-1.5 inline-flex items-baseline gap-1.5">
-      <span className="rounded bg-slate-100 px-1.5 text-xs text-slate-600">no longer overstocked</span>
-      <button type="button" onClick={back} disabled={state === 'busy'}
-        className="text-sm text-brand-700 hover:underline disabled:opacity-50">Back to style price</button>
-      {state === 'err' && <span className="text-xs text-red-600">not saved</span>}
-    </span>
   );
 }

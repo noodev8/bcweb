@@ -69,6 +69,7 @@ const AMZ_NUDGES: Nudge[] = [
 ];
 import { REVIEW_PERIODS } from '@/lib/reviewPeriods';   // THE pricing review periods (both channels)
 import { BrandRrpTag } from '@/components/BrandRrpNote';
+import OverstockTag from '@/components/OverstockTag';   // THE OVERSTOCK TAG (owner, 2026-11-30): today's Stock ladder label, by the code
 
 // The bulk result's Amazon half (2026-11-11 — each Apply is sent to Amazon by the server): how many didn't reach it.
 const amazonNote = (notSent: number) => (notSent ? ` · ${notSent} NOT sent to Amazon — press Send to Amazon` : ' · sent to Amazon');
@@ -110,6 +111,7 @@ interface ListRow {
   due_by?: 'buybox' | 'review';
   bb_answer?: 'new' | 'raise' | 'cut' | 'leave' | null;
   bb_card?: boolean;     // a Buy Box move — a card in Chilled (never due, decision 27)
+  overstocked?: boolean; // THE OVERSTOCK TAG — /amz-all-list only (the status lists don't send it)
 }
 
 // useSearchParams must sit inside a Suspense boundary for Next's build.
@@ -173,7 +175,7 @@ function SegmentContent() {
           kind: 'winner', code: r.code, groupid: r.groupid, amz_sku: r.amz_sku, size: r.size, title: r.title, brand: r.brand, units: r.units, u7: r.u7,
           fba: r.fba, fba_inbound: r.fba_inbound, price: r.price, rrp: r.rrp, next_review: r.next_review, parked: r.parked,
           bb_share: r.bb_share, bb_lead: r.bb_lead, bb_rivals: r.bb_rivals, bb_read_at: r.bb_read_at,
-          due_by: r.due_by, bb_answer: r.bb_answer, bb_card: r.bb_card,
+          due_by: r.due_by, bb_answer: r.bb_answer, bb_card: r.bb_card, overstocked: r.overstocked,
         }));
         return {
           success: true,
@@ -569,6 +571,7 @@ function ListTable({ rows: listRows, queued, onOpen, selected, onToggle, onToggl
                 {/* The product name is this cell's tooltip — only here, not the whole row (mirrors Shopify, owner 2026-09-25). */}
                 <td className="truncate whitespace-nowrap px-4 py-2 font-mono text-xs text-slate-500" title={r.title ?? undefined}>
                   {r.code}
+                  {r.overstocked && <OverstockTag className="ml-2 font-sans" />}
                   {!!queued[r.code] && <span title="Saved but not on Amazon yet — press Send to Amazon at the top" className="ml-2 rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700">not sent</span>}
                 </td>
                 <td className={'truncate px-4 py-2 ' + tone}>

@@ -53,9 +53,10 @@ function addDays(ymd, n) {
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
-async function stepMembers(key) {
+// `read` = a readStockLadder() result already in hand (amz-all-list reads it once for the overstock tag too); else it is read here.
+async function stepMembers(key, read) {
   if (!LIST_KEYS.includes(key)) return null;
-  const { today, skus } = await readStockLadder();
+  const { today, skus } = read ?? await readStockLadder();
   const onStep = skus.filter((s) => (key === 'overstocked' ? s.overstocked : s.step === STEP_OF[key]));
   const live = new Set((await query(
     `SELECT a.code FROM amzfeed a JOIN skusummary sk ON sk.groupid = a.groupid

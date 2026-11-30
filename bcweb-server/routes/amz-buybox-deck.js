@@ -36,6 +36,7 @@ const router = express.Router();
 const { pool } = require('../database');
 const { verifyToken } = require('../middleware/verifyToken');
 const { readDeck } = require('../utils/amzBuyBoxDeck');
+const { overstockedCodes } = require('../utils/stockLadder');
 const logger = require('../utils/logger');
 
 router.use(verifyToken);
@@ -43,7 +44,11 @@ router.use(verifyToken);
 router.get('/', async (req, res) => {
   const client = await pool.connect();
   try {
-    const d = await readDeck(client);
+    // THE OVERSTOCK TAG (owner, 2026-11-30 — docs/overstock/PLAN.md decision 8): each card says whether its size is overstocked
+    // today, so a raise suggestion on a marked-down size is read with that in mind. Here, not in readDeck — utils/amzDue.js reads
+    // the deck for its answers only and needs no ladder.
+    const [d, over] = await Promise.all([readDeck(client), overstockedCodes()]);
+    for (const c of d.cards) c.overstocked = over.has(c.code);
     return res.json({ return_code: 'SUCCESS', ...d });
   } catch (err) {
     logger.error('[amz-buybox-deck] error:', err.message);

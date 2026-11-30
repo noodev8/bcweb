@@ -462,6 +462,7 @@ function Card({ card, n, busy, setDone, onSet, onLeave, onPrev, onUndo, onNext, 
   return (
     <AmzCardFrame
       code={card.code} groupid={card.groupid} size={size} title={card.title} brand={card.brand} imagename={card.imagename} asin={card.asin}
+      overstocked={card.overstocked}
       links={[
         { href: `/amz/sku/${encodeURIComponent(card.code)}?from=${encodeURIComponent(`/amz/buybox/deck?g=${card.deck}`)}`, label: 'Full price screen →' },      ]}
       reason={reason}
