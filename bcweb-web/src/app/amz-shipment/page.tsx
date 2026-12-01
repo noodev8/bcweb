@@ -728,6 +728,7 @@ function Packing({ initial, autoBack, onShipped }: {
     shippedActiveBox(user, j.lines);
     setHistory([]);
     setLastScan(null);
+    setScanError(null);  // a "Royal Mail was pressed on this box" refusal is over: the next box can be scanned
     setMenuOpen(false);
     await printRoyalMailLabels(j.result.planId);
     refocus();
