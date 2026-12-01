@@ -151,16 +151,15 @@ async function plLines(db, channel, only, win = WINDOWS_SQL) {
 // AMAZON FEES (owner, 2026-10-14) = the QuickFile P&L's 6003 Seller Fees, which holds EVERY channel's fees (Month End posts
 // Amazon's, Shopify's and PayPal's there — utils/financeQuickFile.js), less the Shopify Payments and PayPal fees this screen
 // already holds. What remains is Amazon's (referral, FBA, storage, subscription; SumUp's few pounds too). Ex VAT, as the P&L.
-// SHIPPING is the P&L's 5100 Carriage — DPD to Amazon (owner, 2026-10-15). `keys` = the window keys to return.
-function amazonExpenses(sellerFees, amzShipping, shp, keys = ['cur', 'prev']) {
+// No Amazon SHIPPING line (owner, 2026-12-01): 5100 Carriage, DPD to Amazon, is in the overheads' General expenses
+// (utils/quickFilePL.js). `keys` = the window keys to return.
+function amazonExpenses(sellerFees, shp, keys = ['cur', 'prev']) {
   const sf = sellerFees[0] || { cur: null, prev: null };
-  const ship = amzShipping[0] || {};
   const fee = (w) => (sf[w] == null ? null
     : r2(sf[w] - (shp.shopify_payments[w]?.amount || 0) - (shp.paypal[w]?.amount || 0)));
   return {
     fees: Object.fromEntries(keys.map((w) => [w, fee(w)])),
     seller_fees: sf,
-    shipping: Object.fromEntries(keys.map((w) => [w, ship[w] ?? null])),
   };
 }
 

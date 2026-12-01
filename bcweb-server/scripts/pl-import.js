@@ -26,7 +26,7 @@ const CORRECTIONS = [
   { line: 'AMZ|Seller fees', from: '2026-11-01', to: '2026-10-01', amount: -3337.52, why: 'CN00087 reverses duplicate QF04086' },
 ];
 
-const NAMES = ['ACC|Turnover', 'SHP|Shipping', 'SHP|Advertising', 'AMZ|Seller fees', 'AMZ|Shipping', 'ALL|Wages', 'ALL|Rent', 'ALL|General expenses'];
+const NAMES = ['ACC|Turnover', 'SHP|Shipping', 'SHP|Advertising', 'AMZ|Seller fees', 'ALL|Wages', 'ALL|Rent', 'ALL|General expenses'];
 
 (async () => {
   const files = process.argv.slice(2).filter((a) => a !== '--apply');

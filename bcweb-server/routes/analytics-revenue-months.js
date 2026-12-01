@@ -34,7 +34,7 @@ Success Response:
                       "prev_revenue": 0, ... } ],   // as analytics-revenue's channels, this month in the plain fields
       "shopify_expenses": { "shopify_payments": { "cur": {fee}, "prev": {empty fee} }, "paypal": ..., "advertising": { "cur": 812.40, "prev": null },
                             "shipping": ..., "delivery": { "cur": 310.50, "prev": 0 } },
-      "amazon_expenses": { "fees": { "cur": 2210.00, "prev": null }, "shipping": { "cur": 140.00, "prev": null } },
+      "amazon_expenses": { "fees": { "cur": 2210.00, "prev": null } },
       "overheads": [ { "name": "Wages", "cur": 5200.00, "prev": null }, ... ] }
   ]
 }
@@ -69,7 +69,7 @@ router.get('/', async (req, res) => {
     const keys = win.map((m) => m.w);
     const yearBefore = keys[0];   // the oldest of the 13
 
-    const [byChannel, shp, overheads, sellerFees, amzShipping] = await Promise.all([
+    const [byChannel, shp, overheads, sellerFees] = await Promise.all([
       // Revenue, returns, pairs and cost of goods per month per channel — analytics-revenue's sums, by calendar month.
       query(`
         WITH win AS (${WIN}),
@@ -92,9 +92,8 @@ router.get('/', async (req, res) => {
       shopifyExpenses({ query }, WIN),
       overheadLines({ query }, WIN),
       plLines({ query }, 'AMZ', 'Seller fees', WIN),
-      plLines({ query }, 'AMZ', 'Shipping', WIN),
     ]);
-    const amz = amazonExpenses(sellerFees, amzShipping, shp, keys);
+    const amz = amazonExpenses(sellerFees, shp, keys);
 
     const r2 = (x) => Math.round(x * 100) / 100;
     // Deleted Amazon / CM3 styles are costed at the channel's cost ratio over the WHOLE 12 months, as the page's tiles are — a ratio
@@ -131,7 +130,7 @@ router.get('/', async (req, res) => {
           shipping: line(shp.shipping, 'Shipping'),
           delivery: { cur: shp.delivery[w] ?? 0, prev: 0 },
         },
-        amazon_expenses: { fees: { cur: amz.fees[w], prev: null }, shipping: { cur: amz.shipping[w], prev: null } },
+        amazon_expenses: { fees: { cur: amz.fees[w], prev: null } },
         overheads: oh,
       };
     });
