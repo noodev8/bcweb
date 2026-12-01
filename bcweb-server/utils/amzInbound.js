@@ -1023,7 +1023,7 @@ module.exports = {
   readBoxes, checkBoxes, ALLOWED,
   // for the Royal Mail box (utils/amzRoyalMailBox.js)
   Stop, say, get, listAll, shipFrom, todayLondon, activePlanDetails, isBooked, planMatches, describeBooked, cancelPlan, skuTotals, makePlan, bookPlan,
-  boxLabels, trackingOf, kgOf, feeTotal, sellerCentral, royalMailPlans, vetRmPlan, sendTracking, lockRm, releaseRm,
+  boxLabels, titleCase, trackingOf, kgOf, feeTotal, sellerCentral, royalMailPlans, vetRmPlan, sendTracking, lockRm, releaseRm,
   // rule checks, exported for a dry test
   onePlacements, ownDpd, ownOther, amazonDpd, quoteOf, windowFor, readyStart, londonAt,
 };

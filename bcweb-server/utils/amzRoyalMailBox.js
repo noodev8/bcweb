@@ -212,6 +212,16 @@ function checkAddress(dest) {
   return a;
 }
 
+// The town line. Royal Mail prints the town but NOT the county field (read on a real label 2026-12-01: Amazon's DONCASTER was left off), and
+// the owner wants it on the label ("we want doncaster on the royal mail label too"), so it goes on the town: "New Rossington, Doncaster".
+function townLine(a) {
+  const city = String(a.city || '').trim();
+  const county = String(a.stateOrProvinceCode || '').trim();
+  // Nothing to add: none given, a region code ('ENG'), or the town already says it.
+  if (!county || /^[A-Z]{2,3}$/.test(county) || city.toLowerCase().includes(county.toLowerCase())) return city;
+  return `${city}, ${inbound.titleCase(county)}`;
+}
+
 // The box's Click & Drop order, made if it isn't there. Returns { boxId, orderIdentifier, trackingNumber }.
 async function ensureLabel(b, by) {
   const sh = await get(`${BASE}/inboundPlans/${b.planId}/shipments/${b.shipmentId}`);
@@ -226,7 +236,7 @@ async function ensureLabel(b, by) {
   if (!(kg > 0 && kg <= clickDrop.MAX_KG)) throw new Error(`Amazon has the box at ${kg} kg; Royal Mail takes up to ${clickDrop.MAX_KG} kg`);
   const made = await clickDrop.createOrder({
     ordernum: ref, serviceCode: SERVICE, weightKg: kg, company: a.name || a.companyName || `Amazon ${b.warehouse || ''}`,
-    address1: a.addressLine1, address2: a.addressLine2, city: a.city, county: a.stateOrProvinceCode, postcode: a.postalCode,
+    address1: a.addressLine1, address2: a.addressLine2, city: townLine(a), postcode: a.postalCode,
   });
   logActivity({ who: by, section: SECTION, log: `Royal Mail label: ${ref} to ${b.warehouse || a.postalCode}, ${made.trackingNumber || 'no tracking yet'}, ${kg} kg, Tracked 48` });
   return { boxId: ref, orderIdentifier: made.orderIdentifier, trackingNumber: made.trackingNumber };
@@ -286,4 +296,4 @@ async function labels({ by, planId }) {
   }
 }
 
-module.exports = { start, status, labels };
+module.exports = { start, status, labels, townLine };
