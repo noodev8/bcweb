@@ -85,8 +85,8 @@ background (polled every 2 s): Amazon's unconfirmed drafts are cancelled (Seller
 prep set per SKU as Amazon allows, the plan made, ONE pack group only, every box's contents and size sent, the ONE warehouse worked out
 (never split). Then it STOPS at THE ONE CONFIRM BOX: the warehouse, Amazon's fee, boxes / units, and a ready-to-ship date picked here
 (no default, owner). Picking the date asks Amazon for the carriers for it and shows them to choose from (owner 2026-11-17, was our
-own DPD only): OUR OWN DPD (Amazon charges nothing), OTHER (our own courier that isn't DPD, e.g. Royal Mail, 2026-11-24: no Book
-DPD, tracking in Seller Central) and AMAZON'S DPD with Amazon's price (Amazon's UPS was offered 2026-11-23, removed 2026-11-27 —
+own DPD only): OUR OWN DPD (Amazon charges nothing), ROYAL MAIL and PARCEL FORCE (2026-12-01: both are Amazon's "Other" own
+courier, the names are ours; no Book DPD, tracking in Seller Central) and AMAZON'S DPD with Amazon's price (Amazon's UPS was offered 2026-11-23, removed 2026-11-27 —
 owner: "we wont be using them going forward"). No carrier
 is pre-picked. Confirm books it (the carrier, and for our own DPD the delivery window, are worked out first, then the warehouse, window
 and carrier are confirmed; Amazon's DPD is never booked above the price shown — dearer, and the box comes back with the new
@@ -154,9 +154,12 @@ const FINISH_BTN = 'flex w-full items-center gap-2 rounded-lg border border-slat
 const MENU_ITEM = 'flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 ';
 const boxUnits = (b: { lines: BoxLine[] }) => b.lines.reduce((n, l) => n + l.qty, 0);
 // The Do shipment carriers as the screen names them (the confirm box, the booked notice).
-const CARRIER_NAME: Record<AmzInboundCarrier, string> = { own: 'Our own DPD', other: 'Other (e.g. Royal Mail)', amazon: 'Amazon’s DPD' };
-// Our own courier (own DPD / Other): Amazon charges nothing. The other two are Amazon's, at its price.
-const isOwnCarrier = (c: AmzInboundCarrier | null | undefined) => c === 'own' || c === 'other';
+const CARRIER_NAME: Record<AmzInboundCarrier, string> = { own: 'Our own DPD', royalmail: 'Royal Mail', parcelforce: 'Parcel Force', amazon: 'Amazon’s DPD' };
+// Royal Mail / Parcel Force: our names for Amazon's one "Other" own courier.
+const OTHER_CARRIERS = ['royalmail', 'parcelforce'] as const;
+const isOtherCarrier = (c: AmzInboundCarrier | null | undefined): c is (typeof OTHER_CARRIERS)[number] => c === 'royalmail' || c === 'parcelforce';
+// Our own courier (own DPD / Royal Mail / Parcel Force): Amazon charges nothing. Amazon's DPD is at its price.
+const isOwnCarrier = (c: AmzInboundCarrier | null | undefined) => c === 'own' || isOtherCarrier(c);
 // What the screen shows in a stored box — sent with Delete / a refill's Pack so the server can check it's still that box.
 // The contents as one row per shoe (see FIND IT IN 3 SECONDS): a line with qty 3 is three rows, the order kept.
 const unitRows = (lines: BoxLine[]) => lines.flatMap((l) => Array.from({ length: l.qty }, () => l));
@@ -1096,7 +1099,7 @@ function Packing({ initial, autoBack, onShipped }: {
                     className="h-8 w-full rounded-md border border-slate-300 px-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500"
                   />
                 </label>
-                {/* CARRIER — our own DPD, Other and Amazon's DPD for the date picked (owner 2026-11-17; UPS removed 2026-11-27). Never pre-picked. */}
+                {/* CARRIER — our own DPD, Royal Mail, Parcel Force and Amazon's DPD for the date picked (owner 2026-11-17; UPS removed 2026-11-27). Never pre-picked. */}
                 <fieldset className="space-y-1" disabled={inboundBusy}>
                   <legend className="mb-0.5 font-medium text-slate-900">Carrier</legend>
                   {inboundJob.notice && <div className="font-semibold text-amber-800">{inboundJob.notice}</div>}
@@ -1117,14 +1120,16 @@ function Packing({ initial, autoBack, onShipped }: {
                           <span className="block text-slate-500">{carriers.own ? 'Our DPD account. Amazon charges nothing.' : 'Amazon didn’t offer it for this date.'}</span>
                         </span>
                       </label>
-                      {/* OTHER — our own courier that isn't DPD, e.g. Royal Mail (owner 2026-11-24). No Book DPD; tracking goes in Seller Central. */}
-                      <label className={`flex items-start gap-2 rounded border px-2 py-1.5 ${carrier === 'other' ? 'border-brand-500 bg-brand-50' : 'border-slate-200'} ${carriers.other ? 'cursor-pointer' : 'opacity-50'}`}>
-                        <input type="radio" name="amz-carrier" className="mt-0.5" checked={carrier === 'other'} disabled={!carriers.other} onChange={() => setCarrier('other')} />
-                        <span>
-                          <span className="font-semibold text-slate-900">{CARRIER_NAME.other}</span>
-                          <span className="block text-slate-500">{carriers.other ? 'Our own courier, booked by us. Amazon charges nothing. Tracking goes in Seller Central.' : 'Amazon didn’t offer it for this date.'}</span>
-                        </span>
-                      </label>
+                      {/* ROYAL MAIL / PARCEL FORCE — both Amazon's "Other" (owner 2026-12-01). No Book DPD; tracking goes in Seller Central. */}
+                      {OTHER_CARRIERS.map((k) => (
+                        <label key={k} className={`flex items-start gap-2 rounded border px-2 py-1.5 ${carrier === k ? 'border-brand-500 bg-brand-50' : 'border-slate-200'} ${carriers.other ? 'cursor-pointer' : 'opacity-50'}`}>
+                          <input type="radio" name="amz-carrier" className="mt-0.5" checked={carrier === k} disabled={!carriers.other} onChange={() => setCarrier(k)} />
+                          <span>
+                            <span className="font-semibold text-slate-900">{CARRIER_NAME[k]}</span>
+                            <span className="block text-slate-500">{carriers.other ? 'Booked by us. Amazon charges nothing. Tracking goes in Seller Central.' : 'Amazon didn’t offer it for this date.'}</span>
+                          </span>
+                        </label>
+                      ))}
                       {(['amazon'] as const).map((k) => {
                         const p = carriers[k];
                         return (
@@ -1148,7 +1153,7 @@ function Packing({ initial, autoBack, onShipped }: {
                 <div className="text-slate-500">Once booked the boxes can’t change until Mark shipped. The box labels print straight away.</div>
                 <div className="flex gap-2">
                   <button type="button" disabled={!readyDate || !carrier || !carriers || carriers.readyDate !== readyDate || carriersBusy || inboundBusy} onClick={confirmInbound}
-                    title={!readyDate ? 'Pick the ready-to-ship date first' : !carrier ? 'Pick the carrier' : `Book ${inboundJob.confirm.warehouse}, ${carrier === 'own' ? 'our own DPD' : carrier === 'other' ? CARRIER_NAME.other : `${CARRIER_NAME[carrier]} (${money(carriers?.[carrier]?.cost ?? 0)})`}, ready ${dayLabel(readyDate)}`}
+                    title={!readyDate ? 'Pick the ready-to-ship date first' : !carrier ? 'Pick the carrier' : `Book ${inboundJob.confirm.warehouse}, ${carrier === 'own' ? 'our own DPD' : isOtherCarrier(carrier) ? CARRIER_NAME[carrier] : `${CARRIER_NAME[carrier]} (${money(carriers?.[carrier]?.cost ?? 0)})`}, ready ${dayLabel(readyDate)}`}
                     className="rounded bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40">
                     {inboundBusy ? 'Working…' : 'Confirm'}
                   </button>
@@ -1170,7 +1175,7 @@ function Packing({ initial, autoBack, onShipped }: {
                   {inboundJob.result.carrier === 'amazon'
                     ? <> · {CARRIER_NAME.amazon}{inboundJob.result.carrierCost != null && <> ({money(inboundJob.result.carrierCost)})</>}</>
                     : inboundJob.result.carrier === 'own' ? <> · our own DPD</>
-                    : inboundJob.result.carrier === 'other' ? <> · {CARRIER_NAME.other}</> : null}
+                    : isOtherCarrier(inboundJob.result.carrier) ? <> · {CARRIER_NAME[inboundJob.result.carrier]}</> : null}
                   {inboundJob.result.readyDate && <> · ready {dayLabel(inboundJob.result.readyDate)}</>}
                   {inboundJob.result.window && <> · delivery {dayLabel(inboundJob.result.window.start)} – {dayLabel(inboundJob.result.window.end)}</>}
                 </div>
@@ -1184,8 +1189,8 @@ function Packing({ initial, autoBack, onShipped }: {
                 {printerPicker}
                 {labelsMsg?.ok && <div>{labelsMsg.ok}.</div>}
                 {labelsMsg?.error && <div className="font-semibold text-red-700">{labelsMsg.error}</div>}
-                {/* BOOK DPD — our own DPD only (Amazon's DPD makes its own labels, Other is booked by us; the server checks the carrier on Amazon too). */}
-                {inboundJob.result.carrier !== 'amazon' && inboundJob.result.carrier !== 'other' && (() => {
+                {/* BOOK DPD — our own DPD only (Amazon's DPD makes its own labels, Royal Mail / Parcel Force are booked by us; the server checks the carrier on Amazon too). */}
+                {inboundJob.result.carrier !== 'amazon' && !isOtherCarrier(inboundJob.result.carrier) && (() => {
                   const r = inboundJob.result;
                   if (!r) return null;
                   const d = r.dpd ?? null;
@@ -1226,8 +1231,8 @@ function Packing({ initial, autoBack, onShipped }: {
                 <div className="text-emerald-700">
                   {inboundJob.result.carrier === 'amazon'
                     ? `${CARRIER_NAME.amazon}: check the collection and tracking in Seller Central. When DPD collects: Mark shipped here.`
-                    : inboundJob.result.carrier === 'other'
-                    ? 'Other: send it with our own courier (e.g. Royal Mail) and put the tracking in Seller Central. When it goes: Mark shipped here.'
+                    : isOtherCarrier(inboundJob.result.carrier)
+                    ? `${CARRIER_NAME[inboundJob.result.carrier]}: send it and put the tracking in Seller Central. When it goes: Mark shipped here.`
                     : 'Book DPD prints the DPD labels on the DPD printer and sends the tracking to Amazon. When DPD collects: Mark shipped here.'}
                 </div>
                 <a href={inboundJob.result.sellerCentral} target="_blank" rel="noreferrer" className="font-semibold underline">Open in Seller Central</a>

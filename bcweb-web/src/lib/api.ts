@@ -3592,8 +3592,8 @@ export function getAmzInboundStatus() {
   return request<{ job: AmzInboundJob | null }>({ url: '/amz-inbound-status', method: 'GET' }, inboundJob);
 }
 // The carriers Amazon offers for the date picked (nothing confirmed): our own DPD, Amazon's DPD with its price, and Other (our own
-// courier that isn't DPD, e.g. Royal Mail — 2026-11-24). amazon = null when Amazon doesn't offer it. (Amazon's UPS removed 2026-11-27, owner.)
-export type AmzInboundCarrier = 'own' | 'other' | 'amazon';
+// courier that isn't DPD), shown as two choices, Royal Mail and Parcel Force (2026-12-01). amazon = null when Amazon doesn't offer it. (Amazon's UPS removed 2026-11-27, owner.)
+export type AmzInboundCarrier = 'own' | 'royalmail' | 'parcelforce' | 'amazon';
 export interface AmzCarrierPrice { cost: number; currency: string; voidableUntil: string | null; expires: string | null }
 export interface AmzInboundCarriers {
   readyDate: string; own: boolean; other?: boolean;   // other: absent from a server older than 2026-11-24

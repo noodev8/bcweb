@@ -29,7 +29,7 @@ GET /amz-inbound-status:
      OUR OWN DPD (USE_YOUR_OWN_CARRIER / GROUND_SMALL_PARCEL / DPDX, no quote, Amazon charges nothing) and AMAZON'S DPD
      (AMAZON_PARTNERED_CARRIER / GROUND_SMALL_PARCEL / DPDX, with Amazon's quote = what it charges). Both have carrier code DPDX, so
      the shippingSolution decides (test plan). (Amazon's UPS was offered 2026-11-23 and removed 2026-11-27, owner.) And OTHER (USE_YOUR_OWN_CARRIER / GROUND_SMALL_PARCEL / "Other", no quote — our own courier that isn't
-     DPD, e.g. Royal Mail; owner 2026-11-24), handled like our own DPD minus Book DPD. The owner chooses (owner 2026-11-17, was own DPD
+     DPD; owner 2026-11-24), handled like our own DPD minus Book DPD, and shown as two choices, ROYAL MAIL and PARCEL FORCE (owner 2026-12-01). The owner chooses (owner 2026-11-17, was own DPD
      only); no other carrier is offered.
   7. CARRIER  generateTransportationOptions again for the chosen date → the chosen carrier. Amazon's DPD only at or under the price
               shown: dearer now → back to the confirm box with the new price (nothing confirmed, plan kept).
@@ -408,12 +408,15 @@ function ownOther(options, shipmentId) {
 function priceOf(o) {
   return o ? { cost: quoteOf(o), currency: (o.quote.cost && o.quote.cost.code) || 'GBP', voidableUntil: o.quote.voidableUntil || null, expires: o.quote.expiration || null } : null;
 }
-// carrier: 'own' (our own DPD) | 'other' (our own courier, "Other" — e.g. Royal Mail) | 'amazon' (Amazon's DPD).
-// Amazon's DPD is charged, at its quote; the two own ones cost nothing at Amazon and need a delivery window.
-const CARRIERS = ['own', 'other', 'amazon'];
+// carrier: 'own' (our own DPD) | 'royalmail' | 'parcelforce' | 'amazon' (Amazon's DPD).
+// ROYAL MAIL and PARCEL FORCE (owner, 2026-12-01) are our names only: both book Amazon's "Other" (ownOther). Amazon does list a
+// "Parcelforce" carrier of its own — deliberately not used (owner: "does other courier on amz but does Parcel force on our screen").
+// Amazon's DPD is charged, at its quote; the three own ones cost nothing at Amazon and need a delivery window.
+const OTHER_NAME = { royalmail: 'Royal Mail', parcelforce: 'Parcel Force' };
+const CARRIERS = ['own', ...Object.keys(OTHER_NAME), 'amazon'];
 const charged = (carrier) => carrier === 'amazon';
-const carrierName = (carrier) => ({ amazon: 'Amazon\'s DPD', other: 'Other (our own courier)' }[carrier] || 'our own DPD');
-const finderFor = (carrier) => ({ amazon: amazonDpd, other: ownOther }[carrier] || ownDpd);
+const carrierName = (carrier) => ({ amazon: 'Amazon\'s DPD', ...OTHER_NAME }[carrier] || 'our own DPD');
+const finderFor = (carrier) => ({ amazon: amazonDpd, royalmail: ownOther, parcelforce: ownOther }[carrier] || ownDpd);
 // The carrier the owner chose, vetted for the transportation confirm. Amazon's DPD only at or under the price the box showed
 // (maxCost). Throws Stop (not offered) or Requote (dearer than shown).
 function pickCarrier(options, shipmentId, carrier, maxCost) {
@@ -683,7 +686,7 @@ async function carriers({ id, readyDate }) {
   return { carriers: { readyDate, own, other, amazon: priceOf(first(amazonDpd)) } };
 }
 
-// THE CONFIRM BOX's Confirm. carrier 'own' | 'other' | 'amazon'; for Amazon's DPD, maxCost = the price the box showed (never
+// THE CONFIRM BOX's Confirm. carrier 'own' | 'royalmail' | 'parcelforce' | 'amazon'; for Amazon's DPD, maxCost = the price the box showed (never
 // paid above it). Returns { error } | { job }; the booking runs in the background.
 async function confirm({ id, readyDate, carrier, maxCost, expect }) {
   if (!job || job.id !== Number(id) || job.state !== 'confirm' || !ctx) return { error: 'NOT_WAITING' };
@@ -709,7 +712,7 @@ async function confirm({ id, readyDate, carrier, maxCost, expect }) {
   return { job: snapshot() };
 }
 
-// Steps 7–10. carrier 'own' | 'other' | 'amazon'; maxCost = Amazon's DPD price the box showed.
+// Steps 7–10. carrier 'own' | 'royalmail' | 'parcelforce' | 'amazon'; maxCost = Amazon's DPD price the box showed.
 async function book(readyDate, carrier, maxCost) {
   const planId = ctx.planId;
   const name = carrierName(carrier);
@@ -773,7 +776,7 @@ async function book(readyDate, carrier, maxCost) {
     job.state = 'done';
     job.result = { ...b, boxes: job.totals.boxes, units: job.totals.units, readyDate, already: false, carrier, carrierCost: cost };
     say('Booked');
-    logActivity({ who: job.by, section: 'AMZ Shipment', log: `Do shipment booked: ${b.fba || planId} to ${b.warehouse || '?'}, ${job.totals.boxes} boxes / ${job.totals.units} units, ${own ? (carrier === 'other' ? 'Other (own courier)' : 'own DPD') : `${name} £${cost.toFixed(2)}`}, ready ${readyDate}${b.window ? `, delivery ${b.window.start}–${b.window.end}` : ''}` });
+    logActivity({ who: job.by, section: 'AMZ Shipment', log: `Do shipment booked: ${b.fba || planId} to ${b.warehouse || '?'}, ${job.totals.boxes} boxes / ${job.totals.units} units, ${own ? (OTHER_NAME[carrier] || 'own DPD') : `${name} £${cost.toFixed(2)}`}, ready ${readyDate}${b.window ? `, delivery ${b.window.start}–${b.window.end}` : ''}` });
   } catch (e) {
     await fail(e, planId, placed);
   } finally {
@@ -956,7 +959,7 @@ async function recover() {
 }
 
 module.exports = {
-  start, carriers, confirm, cancel, labels, bookDpd, dpdLabel, frozen, clearBooked, recover, status: snapshot,
+  carrierName, start, carriers, confirm, cancel, labels, bookDpd, dpdLabel, frozen, clearBooked, recover, status: snapshot,
   readBoxes, checkBoxes, ALLOWED,
   // rule checks, exported for a dry test
   onePlacements, ownDpd, ownOther, amazonDpd, quoteOf, windowFor, readyStart, londonAt,
