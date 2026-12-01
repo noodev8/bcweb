@@ -168,14 +168,9 @@ function buildChecks({ amazon, paypal, shopify, ebay }) {
         message: `Amazon rows do not reconcile — the file totals £${amazon.reconciliation.fileTotal.toFixed(2)} but £${amazon.reconciliation.allocated.toFixed(2)} was allocated (£${diff.toFixed(2)} out). Amazon may have added a column.`,
       });
 
-    if (amazon.unmatched.length > 0) {
-      const value = amazon.unmatched.reduce((s, u) => s + u.value, 0);
-      checks.push({
-        key: 'amazon-unmatched',
-        level: 'warn',
-        message: `${amazon.unmatched.length} Amazon SKU${amazon.unmatched.length > 1 ? 's' : ''} could not be matched to a product (£${value.toFixed(2)}) — standard VAT rating was assumed`,
-      });
-    }
+    // No warning for SKUs that could not be matched to a product (owner, 2026-12-01: always accepted, it only slowed the month end).
+    // They are taken as standard-rated, which can only over-declare VAT (a zero-rated kids size), never under. The Amazon list
+    // is still in the detail panel; the Shopify and eBay warnings went the same way.
 
     if (amazon.extraColumns.length > 0) {
       checks.push({
@@ -223,14 +218,6 @@ function buildChecks({ amazon, paypal, shopify, ebay }) {
     if (shopify.fees === null) {
       checks.push({ key: 'shopify-fees', level: 'warn', message: `Shopify sales were read but the fees call failed (${shopify.feesError}) — no Shopify fee line will appear` });
     }
-    if (shopify.unmatched && shopify.unmatched.length > 0) {
-      const value = shopify.unmatched.reduce((s, u) => s + u.value, 0);
-      checks.push({
-        key: 'shopify-unmatched',
-        level: 'warn',
-        message: `${shopify.unmatched.length} Shopify SKU${shopify.unmatched.length > 1 ? 's' : ''} could not be matched to a product (£${value.toFixed(2)}) — standard VAT rating was assumed`,
-      });
-    }
   }
 
   // eBay, live from the Finances API. The OK line carries the balance movement so it can be ticked against eBay's PDF statement
@@ -258,20 +245,16 @@ function buildChecks({ amazon, paypal, shopify, ebay }) {
         message: `${ebay.mismatches.length} eBay transaction${ebay.mismatches.length > 1 ? 's' : ''} do not add up (order total − fees ≠ what reached the balance: ${ebay.mismatches.map((m) => m.orderId).join(', ')}) — check them against eBay before filing`,
       });
     }
-    if (ebay.other.length > 0) {
-      const value = ebay.other.reduce((s, o) => s + o.amount, 0);
+    // DISPUTE / CREDIT are no warning (owner, 2026-12-01): a case HOLDS money and a CREDIT releases it. The sale still stands and is
+    // declared; if the case ends in a refund, that refund is booked in its own month. Other kinds (shipping labels, adjustments)
+    // are real money not in the files, so they still warn.
+    const unbooked = ebay.other.filter((o) => o.type !== 'DISPUTE' && o.type !== 'CREDIT');
+    if (unbooked.length > 0) {
+      const value = unbooked.reduce((s, o) => s + o.amount, 0);
       checks.push({
         key: 'ebay-other',
         level: 'warn',
-        message: `${ebay.other.length} eBay transaction${ebay.other.length > 1 ? 's' : ''} of a kind not booked automatically (${[...new Set(ebay.other.map((o) => o.type))].join(', ')}, £${value.toFixed(2)}) — they are NOT in the files; book them by hand`,
-      });
-    }
-    if (ebay.unmatched.length > 0) {
-      const value = ebay.unmatched.reduce((s, u) => s + u.value, 0);
-      checks.push({
-        key: 'ebay-unmatched',
-        level: 'warn',
-        message: `${ebay.unmatched.length} eBay order${ebay.unmatched.length > 1 ? 's' : ''} could not be matched to a product (£${value.toFixed(2)}) — standard VAT rating was assumed`,
+        message: `${unbooked.length} eBay transaction${unbooked.length > 1 ? 's' : ''} of a kind not booked automatically (${[...new Set(unbooked.map((o) => o.type))].join(', ')}, £${value.toFixed(2)}) — they are NOT in the files; book them by hand`,
       });
     }
   }

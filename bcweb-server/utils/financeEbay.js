@@ -24,7 +24,9 @@ HOW EACH TRANSACTION IS READ
                    feeType for the screen.
   TRANSFER, WITHDRAWAL, PAYOUT   money moving to the bank, or eBay's own bookkeeping of it — excluded, like Amazon's Transfer rows.
   anything else    (DISPUTE, SHIPPING_LABEL, CREDIT, ADJUSTMENT, LOAN_REPAYMENT…) — NOT put in the files; listed with a warning so
-                   the owner books it by hand. None seen so far; guessing their accounting treatment would be worse than saying so.
+                   the owner books it by hand. Guessing their accounting treatment would be worse than saying so. Except
+                   DISPUTE / CREDIT (first seen Nov 2026): a case's hold and its release. Not booked and NOT warned about (owner,
+                   2026-12-01): the sale is declared, and a refund, if it comes, is booked in its month.
 
 VAT — from OUR tax flag, as Amazon and Shopify do (spec §3.2). eBay's transactions carry no SKU, so each order is matched to the `sales`
 rows Update Orders booked for it (ordernum 'EB' + eBay's order number, channel EBY) → skumap.code → the size's VAT (utils/vat.js: skumap.tax, else skusummary.tax). All lines
