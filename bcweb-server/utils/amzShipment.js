@@ -6,6 +6,9 @@
 // here in one go, under its new number. So every box this screen stores is packed (`amzshipment.locked = true` — the column keeps its
 // 2026-10-15 name; on screen it's "packed"). A box the legacy PowerBuilder app writes takes the column default (not packed).
 
+// Shared date-format constant only — localstock.updated holds the legacy text stamp.
+const { LEGACY_STAMP } = require('./orderStatus');
+
 // A box's measurements as the screen sends them → the strings amzshipment stores (its weight/length/width/height are character
 // varying). Anything that isn't a plain positive number becomes '' (stored as NULL), so junk never reaches the table.
 function cleanDims(raw) {
@@ -71,4 +74,59 @@ async function lockBoxIfUnchanged(client, box, expect) {
   return rows;
 }
 
-module.exports = { cleanDims, lookupAmzProduct, deleteBoxAndRenumber, lockBoxIfUnchanged };
+// A box's lines as the screen sends them → Map(code → qty), the same code twice added up. null when a line isn't a code and a qty of 1+.
+function cleanLines(raw) {
+  const qtyByCode = new Map();
+  for (const l of Array.isArray(raw) ? raw : []) {
+    const code = String(l?.code || '').trim();
+    const qty = Number(l?.qty);
+    if (!code || !Number.isInteger(qty) || qty < 1 || qty > 999) return null;
+    qtyByCode.set(code, (qtyByCode.get(code) || 0) + qty);
+  }
+  return qtyByCode;
+}
+
+// The shelf the Amazon units are gathered on (Pick's Amazon tab / Goods In for type-3 orders) and the allocation they carry there.
+const AMZ_LOCATION = 'C3-Amazon';
+const AMZ_ALLOCATED = 'amz';
+
+// SHIPPED UNITS COME OFF C3-Amazon (Mark shipped and the Royal Mail box; the why is in routes/amz-shipment-ship.js → STOCK). Per code,
+// oldest row first, never more than were boxed: rows wholly inside the boxed qty are soft-deleted, the one row that straddles it (if any)
+// keeps only the excess. One statement, no per-code loop. `id` is VARCHAR of 8 digits on every live row, so ordering it as text is
+// chronological (same assumption as orderSync.js phase E). Returns Map(code → units taken).
+async function takeOffShelf(client, qtyByCode) {
+  const { rows } = await client.query(
+    `WITH boxed AS (
+       SELECT * FROM unnest($3::text[], $4::int[]) AS t(code, boxed)
+     ), shelf AS (
+       SELECT l.id, l.code, l.qty, b.boxed,
+              SUM(l.qty) OVER (PARTITION BY l.code ORDER BY l.id) AS run
+         FROM localstock l
+         JOIN boxed b ON b.code = l.code
+        WHERE l.location = $1 AND l.allocated = $2 AND l.ordernum = '#FREE'
+          AND COALESCE(l.deleted, 0) = 0 AND l.qty > 0
+     )
+     UPDATE localstock ls
+        SET deleted = CASE WHEN s.run <= s.boxed THEN 1 ELSE COALESCE(ls.deleted, 0) END,
+            qty     = CASE WHEN s.run <= s.boxed THEN ls.qty ELSE s.run - s.boxed END,
+            updated = ${LEGACY_STAMP}
+       FROM shelf s
+      WHERE ls.id = s.id
+        AND s.run - s.qty < s.boxed
+     RETURNING ls.code,
+               CASE WHEN s.run <= s.boxed THEN s.qty ELSE s.boxed - (s.run - s.qty) END AS taken`,
+    [AMZ_LOCATION, AMZ_ALLOCATED, [...qtyByCode.keys()], [...qtyByCode.values()]]
+  );
+  const taken = new Map();
+  for (const r of rows) taken.set(r.code, (taken.get(r.code) || 0) + Number(r.taken));
+  return taken;
+}
+
+// The next amzshipment_archive shipment number (legacy layout: MAX + 1, shared by every row of one shipment). Takes amzshipment's
+// EXCLUSIVE lock for the rest of the caller's transaction, so Mark shipped and a Royal Mail box can't both take the same number.
+async function nextShipmentId(client) {
+  await client.query('LOCK TABLE amzshipment IN EXCLUSIVE MODE');
+  return Number((await client.query(`SELECT COALESCE(MAX(id), 0) + 1 AS id FROM amzshipment_archive`)).rows[0].id);
+}
+
+module.exports = { cleanDims, cleanLines, lookupAmzProduct, deleteBoxAndRenumber, lockBoxIfUnchanged, takeOffShelf, nextShipmentId, AMZ_LOCATION };

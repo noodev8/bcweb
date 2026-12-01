@@ -61,8 +61,9 @@ function dimsWarning(d: BoxDims): string | null {
 // the box cause i wasnt ready dont save those measurements") — only Pack writes it to your box; Cancel, Esc or the backdrop drop it.
 // Enter: with all four filled it packs (ENTER ON WEIGHT PACKS, owner 2026-10-16 — now from any field); otherwise it moves to the next
 // empty field. Opens on the first empty field.
-export default function SizeDialog({ initial, packLabel, canPack, onPack, onClose }: {
-  initial: BoxDims; packLabel: string; canPack: boolean; onPack: (d: BoxDims) => void; onClose: () => void;
+// `note` = a line under the fields (the Royal Mail button says there what the press does).
+export default function SizeDialog({ initial, packLabel, canPack, note, onPack, onClose }: {
+  initial: BoxDims; packLabel: string; canPack: boolean; note?: string; onPack: (d: BoxDims) => void; onClose: () => void;
 }) {
   const [dims, setDims] = useState<BoxDims>(initial);
   const refs = useRef<Partial<Record<keyof BoxDims, HTMLInputElement | null>>>({});
@@ -158,6 +159,7 @@ export default function SizeDialog({ initial, packLabel, canPack, onPack, onClos
               Set
             </button>
           </div>
+          {note && <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">{note}</div>}
           {warning && <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">{warning}</div>}
         </div>
         <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-3">

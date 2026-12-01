@@ -9,6 +9,7 @@ Purpose: Where "Do shipment" is (utils/amzInbound.js). The screen polls it while
 
 Success Response:
 { "return_code": "SUCCESS",
+  "royalMail": null | { ...the last Royal Mail box, see utils/amzRoyalMailBox.js → job },
   "job": null | { "id": 3, "by": "Andreas", "startedAt": "…", "finishedAt": "…" | null,
                   "state": "running" | "confirm" | "done" | "stopped" | "failed", "step": "Sending 14 boxes",
                   "log": [ { "at": "…", "text": "…" } ], "warnings": [ "…" ], "message": "…" | null, "sellerCentral"?: "https://…",
@@ -27,6 +28,7 @@ const express = require('express');
 const router = express.Router();
 const { verifyToken } = require('../middleware/verifyToken');
 const inbound = require('../utils/amzInbound');
+const royalMailBox = require('../utils/amzRoyalMailBox');
 const logger = require('../utils/logger');
 
 router.use(verifyToken);
@@ -34,7 +36,7 @@ router.use(verifyToken);
 router.get('/', async (req, res) => {
   try {
     await inbound.recover(); // once per process; a no-op afterwards
-    return res.json({ return_code: 'SUCCESS', job: inbound.status() });
+    return res.json({ return_code: 'SUCCESS', job: inbound.status(), royalMail: royalMailBox.status() });
   } catch (err) {
     logger.error('[amz-inbound-status] error:', err.message);
     return res.json({ return_code: 'SERVER_ERROR', message: 'Failed to read Do shipment' });

@@ -44,24 +44,16 @@ const express = require('express');
 const router = express.Router();
 const { withTransaction } = require('../utils/transaction');
 const { verifyToken } = require('../middleware/verifyToken');
-const { cleanDims, lookupAmzProduct, lockBoxIfUnchanged } = require('../utils/amzShipment');
+const { cleanDims, cleanLines, lookupAmzProduct, lockBoxIfUnchanged } = require('../utils/amzShipment');
 const logger = require('../utils/logger');
 
 router.use(verifyToken);
 
 router.post('/', async (req, res) => {
   try {
-    const raw = Array.isArray(req.body?.lines) ? req.body.lines : [];
     // The same code twice is one line (the screen already merges them; this makes the route right on its own).
-    const qtyByCode = new Map();
-    for (const l of raw) {
-      const code = String(l?.code || '').trim();
-      const qty = Number(l?.qty);
-      if (!code || !Number.isInteger(qty) || qty < 1 || qty > 999) {
-        return res.json({ return_code: 'MISSING_FIELDS', message: 'every line needs a code and a qty of 1 or more' });
-      }
-      qtyByCode.set(code, (qtyByCode.get(code) || 0) + qty);
-    }
+    const qtyByCode = cleanLines(req.body?.lines);
+    if (!qtyByCode) return res.json({ return_code: 'MISSING_FIELDS', message: 'every line needs a code and a qty of 1 or more' });
     if (qtyByCode.size === 0) return res.json({ return_code: 'MISSING_FIELDS', message: 'The box is empty — nothing to pack' });
     const d = cleanDims(req.body?.dims);
     if (!d.length || !d.width || !d.height || !d.weight) {

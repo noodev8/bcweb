@@ -7,7 +7,7 @@ Purpose: A thin client for the Royal Mail Click & Drop REST API (https://api.par
 
 CLICK & DROP IS THE RECORD OF A LABEL (owner, 2026-10-13: no new table). bcweb stores nothing about a shipment. Whether an order has a
 label, its Click & Drop id, reprint and cancel all go through findByReference(ordernum): our ordernum (BC19292) is the Click & Drop
-`orderReference`. That is also the guard against paying postage twice — check by reference before every create. PowerBuilder still
+`orderReference` (a Royal Mail box: Amazon's box id, utils/amzRoyalMailBox.js). That is also the guard against paying postage twice — check by reference before every create. PowerBuilder still
 sends orders to Click & Drop in parallel, so an order may already be there that bcweb never created; it's treated exactly like ours.
 
 ACCOUNT FACTS (checked 2026-10-13):

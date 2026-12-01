@@ -35,10 +35,12 @@ export interface ActiveDims { length: string; width: string; height: string; wei
 // In when that screen sends you straight back there (packedFor). A reload or a closed browser loses it with the page's memory.
 // refill = the stored box this one will replace when packed (see REFILL), with what the screen showed in it.
 export interface ActiveRefill { box: number; expect: { code: string; qty: number }[] }
-export interface ActiveBox { lines: ActiveLine[]; dims: ActiveDims; lastPacked: number | null; refill: ActiveRefill | null }
+// shipKey = ROYAL MAIL was pressed on this box (server utils/amzRoyalMailBox.js): the key that stops it ever being booked twice. While
+// it's set the box may already be booked with Amazon, so it can't be scanned into or packed — only finished (or emptied).
+export interface ActiveBox { lines: ActiveLine[]; dims: ActiveDims; lastPacked: number | null; refill: ActiveRefill | null; shipKey: string | null }
 
 export const NO_DIMS: ActiveDims = { length: '', width: '', height: '', weight: '' };
-const EMPTY: ActiveBox = { lines: [], dims: NO_DIMS, lastPacked: null, refill: null };
+const EMPTY: ActiveBox = { lines: [], dims: NO_DIMS, lastPacked: null, refill: null, shipKey: null };
 const EVENT = 'amz-active-box';
 const keyOf = (user: string) => `amzShipment.activeBox.${user}`;
 
@@ -56,7 +58,7 @@ function parse(raw: string | null): ActiveBox {
       ? { box: r.box, expect: r.expect.map((l: { code: unknown; qty: unknown }) => ({ code: String(l.code), qty: Number(l.qty) })) }
       : null;
     // A lastPacked stored by the old code is ignored (that was the number that stuck) — see packed below.
-    return { lines, dims, lastPacked: null, refill };
+    return { lines, dims, lastPacked: null, refill, shipKey: typeof v?.shipKey === 'string' ? v.shipKey : null };
   } catch { return EMPTY; }
 }
 
@@ -115,19 +117,43 @@ export function setActiveDims(user: string, dims: ActiveDims) {
 
 // Empty box: everything out, the measurements kept (it's the same carton).
 export function emptyActiveBox(user: string) {
-  update(user, (b) => ({ ...b, lines: [] }));
+  update(user, (b) => ({ ...b, lines: [], shipKey: null }));
 }
 
 // After Pack: a fresh box, remembering the number just given — shown on this screen (`on` = its path).
 export function packedActiveBox(user: string, box: number, on: string) {
   packed.set(user, { box, on });
-  write(user, { lines: [], dims: NO_DIMS, lastPacked: null, refill: null });
+  write(user, { lines: [], dims: NO_DIMS, lastPacked: null, refill: null, shipKey: null });
+}
+
+// ROYAL MAIL pressed: this box's key — the one it already has, so pressing again finishes the same booking.
+export function startShipKey(user: string): string {
+  const key = readActiveBox(user).shipKey
+    ?? Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => n.toString(16).padStart(2, '0')).join('');
+  update(user, (b) => ({ ...b, shipKey: key }));
+  return key;
+}
+// Nothing was booked: the box is an ordinary one again.
+export function clearShipKey(user: string) {
+  update(user, (b) => ({ ...b, shipKey: null }));
+}
+// ROYAL MAIL done: the shoes that went come out (one put in meanwhile, e.g. by Goods In, stays for the next box).
+export function shippedActiveBox(user: string, lines: { code: string; qty: number }[]) {
+  const went = new Map(lines.map((l) => [l.code, l.qty]));
+  update(user, (b) => {
+    const left = [...b.lines].reverse().flatMap((l) => { // oldest first: the newest is the one put in since
+      const n = Math.min(l.qty, went.get(l.code) ?? 0);
+      went.set(l.code, (went.get(l.code) ?? 0) - n);
+      return l.qty > n ? [{ ...l, qty: l.qty - n }] : [];
+    }).reverse();
+    return { ...b, lines: left, dims: NO_DIMS, refill: null, shipKey: null };
+  });
 }
 
 // Unpack (with its shoes) or Empty (none) on a stored box: this box becomes its refill. Only offered while this box is empty.
 export function startRefill(user: string, refill: ActiveRefill, lines: ActiveLine[], dims: ActiveDims) {
   packed.delete(user);
-  write(user, { lines, dims, lastPacked: null, refill });
+  write(user, { lines, dims, lastPacked: null, refill, shipKey: null });
 }
 
 // Stop refilling: the stored box stays as it was; whatever is in this box stays here, to pack as a new box. `box` changes the number

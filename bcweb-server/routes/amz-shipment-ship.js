@@ -54,15 +54,10 @@ const express = require('express');
 const router = express.Router();
 const { withTransaction } = require('../utils/transaction');
 const { verifyToken } = require('../middleware/verifyToken');
-// Shared date-format constant only — localstock.updated holds the legacy text stamp.
-const { LEGACY_STAMP } = require('../utils/orderStatus');
+const { takeOffShelf, nextShipmentId, AMZ_LOCATION } = require('../utils/amzShipment');
 const logger = require('../utils/logger');
 
 router.use(verifyToken);
-
-// The shelf the Amazon units are gathered on (Pick's Amazon tab / Goods In for type-3 orders) and the allocation they carry there.
-const AMZ_LOCATION = 'C3-Amazon';
-const AMZ_ALLOCATED = 'amz';
 
 router.post('/', async (req, res) => {
   try {
@@ -86,48 +81,19 @@ router.post('/', async (req, res) => {
       if (lines === 0) return { code: 'NOTHING_TO_SHIP' };
       if (boxes !== seenBoxes || units !== seenUnits) return { code: 'STALE', boxes, units };
 
-      // 1. ARCHIVE under one new shipment id. The archive is only ever written here and by the legacy app, both under this lock's
-      // transaction or its own, and shipments are days apart, so MAX + 1 is the legacy numbering without a sequence.
-      const shipmentId = Number((await client.query(
-        `SELECT COALESCE(MAX(id), 0) + 1 AS id FROM amzshipment_archive`
-      )).rows[0].id);
+      // 1. ARCHIVE under one new shipment id.
+      const shipmentId = await nextShipmentId(client);
       await client.query(
         `INSERT INTO amzshipment_archive (id, box, supplier, code, sku, fnsku, qty, weight, length, height, width)
          SELECT $1, box, supplier, code, sku, fnsku, qty, weight, length, height, width FROM amzshipment`,
         [shipmentId]
       );
 
-      // 2. STOCK. For each boxed code, walk its C3-Amazon rows oldest first with a running total: rows wholly inside the boxed qty are
-      // soft-deleted, the one row that straddles it (if any) keeps only the excess. One statement, no per-code loop. `id` is VARCHAR
-      // of 8 digits on every live row, so ordering it as text is chronological (same assumption as orderSync.js phase E).
-      const removed = await client.query(
-        `WITH boxed AS (
-           SELECT code, SUM(qty) AS boxed FROM amzshipment GROUP BY code
-         ), shelf AS (
-           SELECT l.id, l.code, l.qty, b.boxed,
-                  SUM(l.qty) OVER (PARTITION BY l.code ORDER BY l.id) AS run
-             FROM localstock l
-             JOIN boxed b ON b.code = l.code
-            WHERE l.location = $1 AND l.allocated = $2 AND l.ordernum = '#FREE'
-              AND COALESCE(l.deleted, 0) = 0 AND l.qty > 0
-         )
-         UPDATE localstock ls
-            SET deleted = CASE WHEN s.run <= s.boxed THEN 1 ELSE COALESCE(ls.deleted, 0) END,
-                qty     = CASE WHEN s.run <= s.boxed THEN ls.qty ELSE s.run - s.boxed END,
-                updated = ${LEGACY_STAMP}
-           FROM shelf s
-          WHERE ls.id = s.id
-            AND s.run - s.qty < s.boxed
-         RETURNING ls.code,
-                   CASE WHEN s.run <= s.boxed THEN s.qty ELSE s.boxed - (s.run - s.qty) END AS taken`,
-        [AMZ_LOCATION, AMZ_ALLOCATED]
-      );
-
-      const takenByCode = new Map();
-      for (const r of removed.rows) takenByCode.set(r.code, (takenByCode.get(r.code) || 0) + Number(r.taken));
+      // 2. STOCK (utils/amzShipment.js → takeOffShelf).
       const boxedByCode = (await client.query(
         `SELECT code, SUM(qty) AS boxed FROM amzshipment GROUP BY code ORDER BY code`
       )).rows;
+      const takenByCode = await takeOffShelf(client, new Map(boxedByCode.map((r) => [r.code, Number(r.boxed)])));
       const shortfall = boxedByCode
         .map((r) => ({ code: r.code, boxed: Number(r.boxed), removed: takenByCode.get(r.code) || 0 }))
         .filter((r) => r.removed < r.boxed);

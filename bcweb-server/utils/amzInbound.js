@@ -29,7 +29,7 @@ GET /amz-inbound-status:
      OUR OWN DPD (USE_YOUR_OWN_CARRIER / GROUND_SMALL_PARCEL / DPDX, no quote, Amazon charges nothing) and AMAZON'S DPD
      (AMAZON_PARTNERED_CARRIER / GROUND_SMALL_PARCEL / DPDX, with Amazon's quote = what it charges). Both have carrier code DPDX, so
      the shippingSolution decides (test plan). (Amazon's UPS was offered 2026-11-23 and removed 2026-11-27, owner.) And OTHER (USE_YOUR_OWN_CARRIER / GROUND_SMALL_PARCEL / "Other", no quote — our own courier that isn't
-     DPD; owner 2026-11-24), handled like our own DPD minus Book DPD, and shown as two choices, ROYAL MAIL and PARCEL FORCE (owner 2026-12-01). The owner chooses (owner 2026-11-17, was own DPD
+     DPD; owner 2026-11-24), handled like our own DPD minus Book DPD, and shown as PARCEL FORCE (owner 2026-12-01; ROYAL MAIL is the same "Other", but single boxes only: utils/amzRoyalMailBox.js). The owner chooses (owner 2026-11-17, was own DPD
      only); no other carrier is offered.
   7. CARRIER  generateTransportationOptions again for the chosen date → the chosen carrier. Amazon's DPD only at or under the price
               shown: dearer now → back to the confirm box with the new price (nothing confirmed, plan kept).
@@ -45,7 +45,7 @@ GET /amz-inbound-status:
  11. BOOK DPD its own button after Confirm, our own DPD only (2026-11-19): DPD consignment + labels on the DPD printer, and the tracking
               sent to Amazon straight away. See BOOK DPD below.
 
-COSTS. Every write goes through post()/put(), which allow only the paths in ALLOWED (the tracking PUT only with DPD parcel numbers). The two confirms that can cost money carry a second
+COSTS. Every write goes through post()/put(), which allow only the paths in ALLOWED (the tracking PUT only with DPD parcel numbers, or Royal Mail's on a Royal Mail box). The two confirms that can cost money carry a second
 check on the ids themselves: a placement confirm only for an option vetted as ONE shipment, a transportation confirm only for an option
 vetted at the confirm as the carrier the owner chose (own DPD / Other: no quote; Amazon's DPD: priced at or under what the box showed).
 No other carrier can ever be confirmed. A run that fails before the placement confirm cancels its plan (free).
@@ -97,7 +97,7 @@ const ALLOWED = [
   new RegExp(`${P}\\/[^/]+\\/transportationOptions\\/confirmation$`),           // confirmTransportationOptions — vetted chosen-DPD ids only
   new RegExp(`${P}\\/[^/]+\\/cancellation$`),                                   // cancelInboundPlan (unconfirmed only)
   LISTING,                                                                      // patchListingsItem — package size / weight ONLY (fillPackageSize)
-  new RegExp(`${P}\\/[^/]+\\/shipments\\/[^/]+\\/trackingDetails$`),            // updateShipmentTrackingDetails — DPD parcel numbers only (bookDpd)
+  new RegExp(`${P}\\/[^/]+\\/shipments\\/[^/]+\\/trackingDetails$`),            // updateShipmentTrackingDetails — DPD parcel numbers (bookDpd), or a Royal Mail box's number (amzRoyalMailBox)
 ];
 const PLACEMENT_CONFIRM = new RegExp(`${P}\\/[^/]+\\/placementOptions\\/([^/]+)\\/confirmation$`);
 const TRANSPORT_CONFIRM = new RegExp(`${P}\\/[^/]+\\/transportationOptions\\/confirmation$`);
@@ -106,6 +106,10 @@ const DPD_PARCEL = /^\d{14}$/; // DPD's parcel number (spec v3.2: "the 14 digit 
 // Filled ONLY by the rule checks below (run()'s kept one-shipment options / pickCarrier). The guard refuses a confirm for any id not in them.
 const vettedPlacement = new Set();
 const vettedTransport = new Set();
+// Royal Mail's tracking number (KT131220208GB), allowed only on a plan the Royal Mail button booked (vetRmPlan, after royalMailPlans()).
+const RM_PARCEL = /^[A-Z]{2}\d{9}GB$/;
+const vettedRmPlan = new Set();
+const vetRmPlan = (planId) => vettedRmPlan.add(planId);
 
 function guard(path, body) {
   if (!ALLOWED.some((re) => re.test(path))) throw new Error(`BLOCKED: ${path} is not an allowed Amazon write`);
@@ -123,11 +127,12 @@ function guard(path, body) {
       throw new Error('BLOCKED: transportation option not checked as the DPD chosen');
     }
   }
-  if (TRACKING.test(path)) { // small-parcel tracking only, every id a DPD parcel number — never LTL, never anything else
+  if (TRACKING.test(path)) { // small-parcel tracking only, every id a DPD parcel number (a Royal Mail one on a Royal Mail box) — never LTL, never anything else
+    const rm = vettedRmPlan.has((path.match(/inboundPlans\/([^/]+)\//) || [])[1]);
     const t = (body && body.trackingDetails) || {};
     const items = (t.spdTrackingDetail && t.spdTrackingDetail.spdTrackingItems) || [];
-    if (t.ltlTrackingDetail || !items.length || !items.every((x) => x.boxId && DPD_PARCEL.test(String(x.trackingId)))) {
-      throw new Error('BLOCKED: tracking here may only be DPD parcel numbers, one per box');
+    if (t.ltlTrackingDetail || !items.length || !items.every((x) => x.boxId && (rm ? RM_PARCEL : DPD_PARCEL).test(String(x.trackingId)))) {
+      throw new Error('BLOCKED: tracking here may only be DPD parcel numbers (Royal Mail’s on a Royal Mail box), one per box');
     }
   }
 }
@@ -241,6 +246,15 @@ async function activePlanDetails() {
   return out;
 }
 const isBooked = (plan) => (plan.placementOptions || []).some((o) => o.status === 'ACCEPTED');
+
+// The plans booked as ROYAL MAIL BOXES (utils/amzRoyalMailBox.js writes the line the moment the warehouse is confirmed). Amazon keeps a
+// plan ACTIVE until it's marked shipped in Seller Central, so without this a Royal Mail box would block the next Do shipment.
+async function royalMailPlans() {
+  const { rows } = await query(
+    `SELECT log FROM bclog WHERE section = 'AMZ Shipment' AND log LIKE 'Royal Mail box % booked: plan %' AND created_at > now() - interval '90 days'`
+  );
+  return new Set(rows.map((r) => (r.log.match(/ booked: plan (\S+),/) || [])[1]).filter(Boolean));
+}
 
 // What the screen shows of a booked shipment (and what labels() needs).
 async function describeBooked(plan) {
@@ -398,7 +412,8 @@ function amazonDpd(options, shipmentId) {
 // them going forward") — don't add it back without the owner.
 // OTHER, our own courier that isn't DPD — e.g. Royal Mail (owner, 2026-11-24: "add the 'other' option so i can send with royal mail").
 // An own-carrier option like our DPD: Amazon charges nothing, a delivery window is confirmed, no Book DPD. The test plan saw "Other" in
-// the own-carrier list but didn't keep its code, so it's matched on the name "Other" or a code starting OTH. Check on the first box.
+// the own-carrier list but didn't keep its code, so it's matched on the name "Other" or a code starting OTH. Read live 2026-12-01 on
+// FBA15N05MP0C / FBA15MZ21QZD: carrier is { name: "Other" } with no alphaCode at all, so the name is what matches.
 const isOther = (x) => x.shippingMode === 'GROUND_SMALL_PARCEL' && x.carrier
   && (/^\s*other\s*$/i.test(String(x.carrier.name || '')) || /^OTH/i.test(String(x.carrier.alphaCode || '')));
 function ownOther(options, shipmentId) {
@@ -408,12 +423,14 @@ function ownOther(options, shipmentId) {
 function priceOf(o) {
   return o ? { cost: quoteOf(o), currency: (o.quote.cost && o.quote.cost.code) || 'GBP', voidableUntil: o.quote.voidableUntil || null, expires: o.quote.expiration || null } : null;
 }
-// carrier: 'own' (our own DPD) | 'royalmail' | 'parcelforce' | 'amazon' (Amazon's DPD).
+// carrier: 'own' (our own DPD) | 'parcelforce' | 'amazon' (Amazon's DPD) | 'royalmail' (the Royal Mail box only).
 // ROYAL MAIL and PARCEL FORCE (owner, 2026-12-01) are our names only: both book Amazon's "Other" (ownOther). Amazon does list a
 // "Parcelforce" carrier of its own — deliberately not used (owner: "does other courier on amz but does Parcel force on our screen").
 // Amazon's DPD is charged, at its quote; the three own ones cost nothing at Amazon and need a delivery window.
 const OTHER_NAME = { royalmail: 'Royal Mail', parcelforce: 'Parcel Force' };
-const CARRIERS = ['own', ...Object.keys(OTHER_NAME), 'amazon'];
+// What the confirm box may pick. Royal Mail is single boxes every time (owner, 2026-12-01), so it has its own button on the box and is
+// booked by utils/amzRoyalMailBox.js, never by Do shipment.
+const CARRIERS = ['own', 'parcelforce', 'amazon'];
 const charged = (carrier) => carrier === 'amazon';
 const carrierName = (carrier) => ({ amazon: 'Amazon\'s DPD', ...OTHER_NAME }[carrier] || 'our own DPD');
 const finderFor = (carrier) => ({ amazon: amazonDpd, royalmail: ownOther, parcelforce: ownOther }[carrier] || ownDpd);
@@ -452,6 +469,17 @@ let ctx = null;
 let seq = 0;
 let booked = null;     // the booked shipment while its boxes are frozen: { planId, shipmentId, fba, … } (see BOOKED = FROZEN BOXES)
 let recovered = false; // recover() has asked Amazon once since this process started
+// ONE AT A TIME with the Royal Mail box: each press cancels every unconfirmed draft on Amazon, so one would cancel the other's plan.
+let rmLock = false;
+// Why a Royal Mail box can't start now, or null (and the lock is taken: releaseRm() when it ends).
+function lockRm() {
+  if (rmLock) return 'Another Royal Mail box is being booked. Wait for it to finish.';
+  if (job && job.state === 'running') return 'Do shipment is running. Wait for it to finish.';
+  if (job && job.state === 'confirm') return 'Do shipment is waiting at its confirm box. Confirm or Cancel it first.';
+  rmLock = true;
+  return null;
+}
+function releaseRm() { rmLock = false; }
 
 // The job as the screen sees it, with this process's DPD booking (BOOK DPD below) on the booked result.
 function snapshot() {
@@ -461,9 +489,9 @@ function snapshot() {
   return s;
 }
 
-function say(text) {
-  job.step = text;
-  job.log.push({ at: new Date().toISOString(), text });
+function say(text, j = job) {
+  j.step = text;
+  j.log.push({ at: new Date().toISOString(), text });
 }
 
 function newJob(by, totals) {
@@ -514,9 +542,104 @@ async function start({ by, expect }) {
   if (expect && (Number(expect.boxes) !== totals.boxes || Number(expect.units) !== totals.units)) {
     return { stale: `The boxes changed since this screen loaded (now ${totals.boxes} boxes, ${totals.units} units). Reload the page and press again.` };
   }
+  if (rmLock) return { stop: 'A Royal Mail box is being booked. Wait for it to finish, then press again.' };
   newJob(by, totals);
   run(boxes, totals).catch(() => {}); // never throws (see run)
   return { job: snapshot() };
+}
+
+// Steps 2–6 for these boxes, shared by Do shipment and the Royal Mail box (utils/amzRoyalMailBox.js). j = the job it reports to, onPlan =
+// told the plan id as soon as there is one (so a failure can cancel it). Nothing is confirmed that costs.
+async function makePlan(boxes, totals, j, onPlan) {
+  const tell = (text) => say(text, j);
+  const qtyBySku = skuTotals(boxes);
+  // 2. Prep
+  tell('Reading prep from Amazon');
+  const { owners, sellerPrep } = await prepFor([...qtyBySku.keys()]);
+  const item = (msku, quantity) => ({ msku, quantity, ...owners.get(msku) });
+
+  // 2b. Package size for SKUs Amazon has none for (fillPackageSize)
+  tell('Checking package sizes on Amazon');
+  const filled = await fillPackageSize([...qtyBySku.keys()]);
+  if (filled.length) {
+    j.warnings.push(`Package size sent to Amazon for ${filled.join(', ')}.`);
+    logActivity({ who: j.by, section: 'AMZ Shipment', log: `Do shipment: package size sent to Amazon for ${filled.join(', ')}` });
+  }
+
+  // 3. Plan
+  tell(`Creating the plan: ${qtyBySku.size} SKUs, ${totals.units} units`);
+  const stamp = new Date().toLocaleString('en-GB', { timeZone: 'Europe/London', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+  const created = await post(`${BASE}/inboundPlans`, {
+    name: `BCWEB ${stamp}`.slice(0, 40),
+    destinationMarketplaces: [sp.marketplaceId()],
+    items: [...qtyBySku].map(([msku, q]) => item(msku, q)),
+    sourceAddress: shipFrom(),
+  });
+  const planId = created.inboundPlanId;
+  onPlan(planId);
+  try {
+    j.warnings.push(...(await waitOp(created.operationId, 'Creating the plan')).filter((w) => !ADDRESS_WARNING.test(w)));
+  } catch (e) {
+    if (filled.length && DIMENSIONS_REFUSED.test(e.message)) {
+      throw new Stop(`The package size was sent to Amazon for ${filled.length} SKU${filled.length === 1 ? '' : 's'}, but Amazon hasn't taken it in yet. Press again in 15 minutes.`);
+    }
+    throw e;
+  }
+
+  // 4. One pack group
+  tell('Getting the pack group');
+  await waitOp((await post(`${BASE}/inboundPlans/${planId}/packingOptions`)).operationId, 'Getting pack groups');
+  const packs = await listAll(`${BASE}/inboundPlans/${planId}/packingOptions`, {}, 'packingOptions');
+  const pack = packs.find((o) => (o.packingGroups || []).length === 1 && feeTotal(o.fees) === 0);
+  if (!pack) {
+    const split = packs.find((o) => (o.packingGroups || []).length > 1);
+    let detail = '';
+    if (split) {
+      const groups = [];
+      for (const g of split.packingGroups) {
+        const it = await get(`${BASE}/inboundPlans/${planId}/packingGroups/${g}/items`).catch(() => ({ items: [] }));
+        groups.push((it.items || []).map((x) => x.msku).join(', '));
+      }
+      detail = ` Amazon wants them kept apart: ${groups.map((g, i) => `group ${i + 1}: ${g}`).join(' / ')}.`;
+    }
+    throw new Stop(`Amazon won't take these as ONE pack group.${detail}`);
+  }
+  await waitOp((await post(`${BASE}/inboundPlans/${planId}/packingOptions/${pack.packingOptionId}/confirmation`)).operationId, 'Confirming the pack group');
+
+  // 5. Boxes, in our box order
+  tell(`Sending ${boxes.length} boxes`);
+  const sent = await post(`${BASE}/inboundPlans/${planId}/packingInformation`, {
+    packageGroupings: [{
+      packingGroupId: pack.packingGroups[0],
+      boxes: boxes.map((b) => ({
+        contentInformationSource: 'BOX_CONTENT_PROVIDED',
+        dimensions: { length: b.dims.length, width: b.dims.width, height: b.dims.height, unitOfMeasurement: 'CM' },
+        weight: { value: b.dims.weight, unit: 'KG' },
+        quantity: 1,
+        items: b.lines.map((l) => item(l.sku, l.qty)),
+      })),
+    }],
+  });
+  j.warnings.push(...await waitOp(sent.operationId, 'Sending the boxes'));
+
+  // 6. Warehouse: ONE shipment, never split. Worked out, NOT confirmed.
+  tell('Getting the warehouse');
+  await waitOp((await post(`${BASE}/inboundPlans/${planId}/placementOptions`)).operationId, 'Getting warehouses');
+  const places = await listAll(`${BASE}/inboundPlans/${planId}/placementOptions`, {}, 'placementOptions');
+  const singles = onePlacements(places);
+  if (!singles.length) throw new Stop(`Amazon only offers to SPLIT this shipment over ${Math.min(...places.map((o) => (o.shipmentIds || []).length)) || 'several'} warehouses. We never split.`);
+  const place = singles[0];
+  const shipmentId = place.shipmentIds[0];
+  const sh = await get(`${BASE}/inboundPlans/${planId}/shipments/${shipmentId}`);
+  const dest = sh.destination || {};
+  const options = [{ placementOptionId: place.placementOptionId, shipmentId }];
+  for (const o of singles.slice(1)) { // same warehouse, same fee as the first, or left out (see onePlacements)
+    if (feeTotal(o.fees) !== feeTotal(place.fees)) continue;
+    const s2 = await get(`${BASE}/inboundPlans/${planId}/shipments/${o.shipmentIds[0]}`);
+    if ((s2.destination || {}).warehouseId === dest.warehouseId) options.push({ placementOptionId: o.placementOptionId, shipmentId: o.shipmentIds[0] });
+  }
+  for (const o of options) vettedPlacement.add(o.placementOptionId);
+  return { planId, options, place, dest, sellerPrep, qtyBySku };
 }
 
 // Steps 1–6, then wait for the confirm box.
@@ -525,11 +648,11 @@ async function run(boxes, totals) {
   try {
     // 1. Drafts, and an already-booked shipment
     say('Checking Amazon for drafts');
-    const qtyBySku = skuTotals(boxes);
     const details = await activePlanDetails();
-    const bookedPlans = details.filter(isBooked);
+    const rmPlans = await royalMailPlans(); // Royal Mail boxes are shipments of their own: never this one, never in its way
+    const bookedPlans = details.filter((d) => isBooked(d) && !rmPlans.has(d.inboundPlanId));
     for (const d of bookedPlans) {
-      if (await planMatches(d, qtyBySku)) { // this very shipment, booked already: show it, offer the labels
+      if (await planMatches(d, skuTotals(boxes))) { // this very shipment, booked already: show it, offer the labels
         booked = await describeBooked(d);
         job.state = 'done';
         job.result = { ...booked, boxes: totals.boxes, units: totals.units, already: true };
@@ -545,97 +668,12 @@ async function run(boxes, totals) {
       }
       throw new Stop(`An earlier booked Amazon shipment isn't marked shipped in Seller Central yet (${names.join(', ')}). Mark it shipped there (with its DPD tracking), then press again.`);
     }
-    for (const d of details) {
+    for (const d of details.filter((x) => !isBooked(x))) { // NEVER a booked plan (an open Royal Mail box is one)
       say(`Cancelling an old draft${d.name ? ` (${d.name})` : ''}`);
       await cancelPlan(d.inboundPlanId);
     }
 
-    // 2. Prep
-    say('Reading prep from Amazon');
-    const { owners, sellerPrep } = await prepFor([...qtyBySku.keys()]);
-    const item = (msku, quantity) => ({ msku, quantity, ...owners.get(msku) });
-
-    // 2b. Package size for SKUs Amazon has none for (fillPackageSize)
-    say('Checking package sizes on Amazon');
-    const filled = await fillPackageSize([...qtyBySku.keys()]);
-    if (filled.length) {
-      job.warnings.push(`Package size sent to Amazon for ${filled.join(', ')}.`);
-      logActivity({ who: job.by, section: 'AMZ Shipment', log: `Do shipment: package size sent to Amazon for ${filled.join(', ')}` });
-    }
-
-    // 3. Plan
-    say(`Creating the plan: ${qtyBySku.size} SKUs, ${totals.units} units`);
-    const stamp = new Date().toLocaleString('en-GB', { timeZone: 'Europe/London', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
-    const created = await post(`${BASE}/inboundPlans`, {
-      name: `BCWEB ${stamp}`.slice(0, 40),
-      destinationMarketplaces: [sp.marketplaceId()],
-      items: [...qtyBySku].map(([msku, q]) => item(msku, q)),
-      sourceAddress: shipFrom(),
-    });
-    planId = created.inboundPlanId;
-    try {
-      job.warnings.push(...(await waitOp(created.operationId, 'Creating the plan')).filter((w) => !ADDRESS_WARNING.test(w)));
-    } catch (e) {
-      if (filled.length && DIMENSIONS_REFUSED.test(e.message)) {
-        throw new Stop(`The package size was sent to Amazon for ${filled.length} SKU${filled.length === 1 ? '' : 's'}, but Amazon hasn't taken it in yet. Press Do shipment again in 15 minutes.`);
-      }
-      throw e;
-    }
-
-    // 4. One pack group
-    say('Getting the pack group');
-    await waitOp((await post(`${BASE}/inboundPlans/${planId}/packingOptions`)).operationId, 'Getting pack groups');
-    const packs = await listAll(`${BASE}/inboundPlans/${planId}/packingOptions`, {}, 'packingOptions');
-    const pack = packs.find((o) => (o.packingGroups || []).length === 1 && feeTotal(o.fees) === 0);
-    if (!pack) {
-      const split = packs.find((o) => (o.packingGroups || []).length > 1);
-      let detail = '';
-      if (split) {
-        const groups = [];
-        for (const g of split.packingGroups) {
-          const it = await get(`${BASE}/inboundPlans/${planId}/packingGroups/${g}/items`).catch(() => ({ items: [] }));
-          groups.push((it.items || []).map((x) => x.msku).join(', '));
-        }
-        detail = ` Amazon wants them kept apart: ${groups.map((g, i) => `group ${i + 1}: ${g}`).join(' / ')}.`;
-      }
-      throw new Stop(`Amazon won't take these as ONE pack group.${detail}`);
-    }
-    await waitOp((await post(`${BASE}/inboundPlans/${planId}/packingOptions/${pack.packingOptionId}/confirmation`)).operationId, 'Confirming the pack group');
-
-    // 5. Boxes, in our box order
-    say(`Sending ${boxes.length} boxes`);
-    const sent = await post(`${BASE}/inboundPlans/${planId}/packingInformation`, {
-      packageGroupings: [{
-        packingGroupId: pack.packingGroups[0],
-        boxes: boxes.map((b) => ({
-          contentInformationSource: 'BOX_CONTENT_PROVIDED',
-          dimensions: { length: b.dims.length, width: b.dims.width, height: b.dims.height, unitOfMeasurement: 'CM' },
-          weight: { value: b.dims.weight, unit: 'KG' },
-          quantity: 1,
-          items: b.lines.map((l) => item(l.sku, l.qty)),
-        })),
-      }],
-    });
-    job.warnings.push(...await waitOp(sent.operationId, 'Sending the boxes'));
-
-    // 6. Warehouse: ONE shipment, never split. Worked out, NOT confirmed.
-    say('Getting the warehouse');
-    await waitOp((await post(`${BASE}/inboundPlans/${planId}/placementOptions`)).operationId, 'Getting warehouses');
-    const places = await listAll(`${BASE}/inboundPlans/${planId}/placementOptions`, {}, 'placementOptions');
-    const singles = onePlacements(places);
-    if (!singles.length) throw new Stop(`Amazon only offers to SPLIT this shipment over ${Math.min(...places.map((o) => (o.shipmentIds || []).length)) || 'several'} warehouses. We never split.`);
-    const place = singles[0];
-    const shipmentId = place.shipmentIds[0];
-    const sh = await get(`${BASE}/inboundPlans/${planId}/shipments/${shipmentId}`);
-    const dest = sh.destination || {};
-    const options = [{ placementOptionId: place.placementOptionId, shipmentId }];
-    for (const o of singles.slice(1)) { // same warehouse, same fee as the first, or left out (see onePlacements)
-      if (feeTotal(o.fees) !== feeTotal(place.fees)) continue;
-      const s2 = await get(`${BASE}/inboundPlans/${planId}/shipments/${o.shipmentIds[0]}`);
-      if ((s2.destination || {}).warehouseId === dest.warehouseId) options.push({ placementOptionId: o.placementOptionId, shipmentId: o.shipmentIds[0] });
-    }
-    for (const o of options) vettedPlacement.add(o.placementOptionId);
-
+    const { options, place, dest, sellerPrep, qtyBySku } = await makePlan(boxes, totals, job, (id) => { planId = id; });
     ctx = { planId, options, qtyBySku };
     job.state = 'confirm';
     job.confirm = {
@@ -664,10 +702,10 @@ async function genTransport(c, readyDate) {
 const goodDate = (d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) && d >= todayLondon();
 
 // Every kept placement option (see onePlacements), each with its transport options for the date: [{ c, opts }]. Free.
-async function transportByPlacement(readyDate) {
+async function transportByPlacement(readyDate, plan = ctx) {
   const out = [];
-  for (const o of ctx.options) {
-    const c = { planId: ctx.planId, ...o };
+  for (const o of plan.options) {
+    const c = { planId: plan.planId, ...o };
     await genTransport(c, readyDate);
     out.push({ c, opts: await listTransport(c) });
   }
@@ -686,7 +724,7 @@ async function carriers({ id, readyDate }) {
   return { carriers: { readyDate, own, other, amazon: priceOf(first(amazonDpd)) } };
 }
 
-// THE CONFIRM BOX's Confirm. carrier 'own' | 'royalmail' | 'parcelforce' | 'amazon'; for Amazon's DPD, maxCost = the price the box showed (never
+// THE CONFIRM BOX's Confirm. carrier 'own' | 'parcelforce' | 'amazon'; for Amazon's DPD, maxCost = the price the box showed (never
 // paid above it). Returns { error } | { job }; the booking runs in the background.
 async function confirm({ id, readyDate, carrier, maxCost, expect }) {
   if (!job || job.id !== Number(id) || job.state !== 'confirm' || !ctx) return { error: 'NOT_WAITING' };
@@ -712,66 +750,79 @@ async function confirm({ id, readyDate, carrier, maxCost, expect }) {
   return { job: snapshot() };
 }
 
-// Steps 7–10. carrier 'own' | 'royalmail' | 'parcelforce' | 'amazon'; maxCost = Amazon's DPD price the box showed.
+// Steps 7–10 for a made plan { planId, options }, shared by Do shipment and the Royal Mail box. onPlaced runs the moment the warehouse is
+// confirmed (from then on nothing may be cancelled). Returns { b (describeBooked), cost }.
+async function bookPlan({ plan, warehouse, readyDate, carrier, maxCost, j, onPlaced }) {
+  const { planId } = plan;
+  const tell = (text) => say(text, j);
+  const name = carrierName(carrier);
+  const own = !charged(carrier); // our own courier: a delivery window, and nothing charged by Amazon
+  // 7. The chosen carrier, for the chosen date — before anything is confirmed. The kept placement option that offers it is the one booked.
+  tell(`Getting ${name}`);
+  const all = await transportByPlacement(readyDate, plan);
+  const hit = all.find(({ c: x, opts }) => finderFor(carrier)(opts, x.shipmentId)) || all[0];
+  const c = hit.c;
+  const { placementOptionId, shipmentId } = c;
+  let dpd = pickCarrier(hit.opts, shipmentId, carrier, maxCost); // none offered anywhere → Stop; Amazon's dearer → Requote
+
+  // 8. Delivery window (our own DPD only) — before anything is confirmed
+  const listWindows = () => listAll(`${BASE}/inboundPlans/${planId}/shipments/${shipmentId}/deliveryWindowOptions`, {}, 'deliveryWindowOptions');
+  const genWindows = async () => waitOp((await post(`${BASE}/inboundPlans/${planId}/shipments/${shipmentId}/deliveryWindowOptions`)).operationId, 'Getting delivery windows');
+  let win = null;
+  if (own) {
+    tell('Getting the delivery window');
+    await genWindows();
+    win = windowFor(await listWindows(), readyDate);
+    if (!win) throw new Stop(`Amazon offered no delivery window for ${readyDate}. Try another date.`);
+  }
+
+  // 9. Book: placement (fees from here on — never cancelled automatically after this), then the window, then the DPD
+  tell(`Booking ${warehouse}`);
+  await waitOp((await post(`${BASE}/inboundPlans/${planId}/placementOptions/${placementOptionId}/confirmation`)).operationId, 'Booking the warehouse');
+  await onPlaced(shipmentId);
+
+  // The options worked out before the confirm are used if Amazon still lists them; otherwise asked again (same rules).
+  if (own) {
+    if (!(await listWindows()).some((w) => w.deliveryWindowOptionId === win.deliveryWindowOptionId)) {
+      await genWindows();
+      win = windowFor(await listWindows(), readyDate);
+      if (!win) throw new Stop(`Amazon offered no delivery window for ${readyDate} once booked.`);
+    }
+    tell('Confirming the delivery window');
+    await waitOp((await post(`${BASE}/inboundPlans/${planId}/shipments/${shipmentId}/deliveryWindowOptions/${win.deliveryWindowOptionId}/confirmation`)).operationId, 'Confirming the delivery window');
+  }
+
+  if (!(await listTransport(c)).some((o) => o.transportationOptionId === dpd.transportationOptionId)) {
+    await genTransport(c, readyDate);
+    dpd = pickCarrier(await listTransport(c), shipmentId, carrier, maxCost); // after the placement, dearer = a stop (Seller Central)
+  }
+  tell(`Confirming ${name}`);
+  await waitOp((await post(`${BASE}/inboundPlans/${planId}/transportationOptions/confirmation`, {
+    transportationSelections: [{ shipmentId, transportationOptionId: dpd.transportationOptionId }],
+  })).operationId, `Confirming ${name}`);
+  const cost = own ? null : quoteOf(dpd);
+
+  // 10. The FBA15 id (labels are fetched by the screen)
+  tell('Reading the shipment id');
+  let b = null;
+  for (let i = 0; i < 5 && !(b && b.fba); i += 1) {
+    if (i) await sp.sleep(3000);
+    b = await describeBooked({ inboundPlanId: planId, shipments: [{ shipmentId }] });
+  }
+  return { b, cost };
+}
+
+// Steps 7–10. carrier 'own' | 'parcelforce' | 'amazon'; maxCost = Amazon's DPD price the box showed.
 async function book(readyDate, carrier, maxCost) {
   const planId = ctx.planId;
   const name = carrierName(carrier);
   const own = !charged(carrier); // our own DPD or Other: our own courier, so a delivery window and nothing charged by Amazon
   let placed = false;
   try {
-    // 7. The chosen carrier, for the chosen date — before anything is confirmed. The kept placement option that offers it is the one booked.
-    say(`Getting ${name}`);
-    const all = await transportByPlacement(readyDate);
-    const hit = all.find(({ c: x, opts }) => finderFor(carrier)(opts, x.shipmentId)) || all[0];
-    const c = hit.c;
-    const { placementOptionId, shipmentId } = c;
-    let dpd = pickCarrier(hit.opts, shipmentId, carrier, maxCost); // none offered anywhere → Stop; Amazon's dearer → Requote
-
-    // 8. Delivery window (our own DPD only) — before anything is confirmed
-    const listWindows = () => listAll(`${BASE}/inboundPlans/${planId}/shipments/${shipmentId}/deliveryWindowOptions`, {}, 'deliveryWindowOptions');
-    const genWindows = async () => waitOp((await post(`${BASE}/inboundPlans/${planId}/shipments/${shipmentId}/deliveryWindowOptions`)).operationId, 'Getting delivery windows');
-    let win = null;
-    if (own) {
-      say('Getting the delivery window');
-      await genWindows();
-      win = windowFor(await listWindows(), readyDate);
-      if (!win) throw new Stop(`Amazon offered no delivery window for ${readyDate}. Try another date.`);
-    }
-
-    // 9. Book: placement (fees from here on — never cancelled automatically after this), then the window, then the DPD
-    say(`Booking ${job.confirm.warehouse}`);
-    await waitOp((await post(`${BASE}/inboundPlans/${planId}/placementOptions/${placementOptionId}/confirmation`)).operationId, 'Booking the warehouse');
-    placed = true;
-    booked = { planId, shipmentId, fba: null }; // frozen from here (see BOOKED = FROZEN BOXES)
-
-    // The options worked out before the confirm are used if Amazon still lists them; otherwise asked again (same rules).
-    if (own) {
-      if (!(await listWindows()).some((w) => w.deliveryWindowOptionId === win.deliveryWindowOptionId)) {
-        await genWindows();
-        win = windowFor(await listWindows(), readyDate);
-        if (!win) throw new Stop(`Amazon offered no delivery window for ${readyDate} once booked.`);
-      }
-      say('Confirming the delivery window');
-      await waitOp((await post(`${BASE}/inboundPlans/${planId}/shipments/${shipmentId}/deliveryWindowOptions/${win.deliveryWindowOptionId}/confirmation`)).operationId, 'Confirming the delivery window');
-    }
-
-    if (!(await listTransport(c)).some((o) => o.transportationOptionId === dpd.transportationOptionId)) {
-      await genTransport(c, readyDate);
-      dpd = pickCarrier(await listTransport(c), shipmentId, carrier, maxCost); // after the placement, dearer = a stop (Seller Central)
-    }
-    say(`Confirming ${name}`);
-    await waitOp((await post(`${BASE}/inboundPlans/${planId}/transportationOptions/confirmation`, {
-      transportationSelections: [{ shipmentId, transportationOptionId: dpd.transportationOptionId }],
-    })).operationId, `Confirming ${name}`);
-    const cost = own ? null : quoteOf(dpd);
-
-    // 10. The FBA15 id (labels are fetched by the screen)
-    say('Reading the shipment id');
-    let b = null;
-    for (let i = 0; i < 5 && !(b && b.fba); i += 1) {
-      if (i) await sp.sleep(3000);
-      b = await describeBooked({ inboundPlanId: planId, shipments: [{ shipmentId }] });
-    }
+    const { b, cost } = await bookPlan({ plan: ctx, warehouse: job.confirm.warehouse, readyDate, carrier, maxCost, j: job, onPlaced: (shipmentId) => {
+      placed = true;
+      booked = { planId, shipmentId, fba: null }; // frozen from here (see BOOKED = FROZEN BOXES)
+    } });
     booked = b;
     job.state = 'done';
     job.result = { ...b, boxes: job.totals.boxes, units: job.totals.units, readyDate, already: false, carrier, carrierCost: cost };
@@ -809,7 +860,8 @@ async function findBooked() {
   const boxes = await readBoxes();
   if (!boxes.length) return null;
   const totals = skuTotals(boxes);
-  for (const d of (await activePlanDetails()).filter(isBooked)) {
+  const rmPlans = await royalMailPlans();
+  for (const d of (await activePlanDetails()).filter((x) => isBooked(x) && !rmPlans.has(x.inboundPlanId))) {
     if (await planMatches(d, totals)) return describeBooked(d);
   }
   return null;
@@ -824,6 +876,9 @@ async function labels() {
     if (b) booked = b;
   }
   if (!b || !b.fba) return { none: true };
+  return boxLabels(b);
+}
+async function boxLabels(b) {
   const boxes = await listAll(`${BASE}/inboundPlans/${b.planId}/shipments/${b.shipmentId}/boxes`, { pageSize: 100 }, 'boxes');
   const ids = boxes.map((x) => x.boxId).filter(Boolean).sort(); // Amazon lists them out of order; U000001… sort as text
   if (!ids.length) throw new Error(`Amazon has no boxes on ${b.fba}`);
@@ -855,6 +910,13 @@ let dpdBusy = false;
 
 const dpdView = () => (dpd ? { consignment: dpd.consignment, parcels: dpd.parcels, trackingSent: dpd.trackingSent, canReprint: !!dpd.dpdShipmentId } : null);
 const kgOf = (w) => { const v = Number((w && w.value) || 0); return w && /^lb/i.test(String(w.unit || '')) ? v * 0.45359237 : v; };
+
+// items = [{ boxId, trackingId }]. Amazon then holds the numbers (guard: what they may be).
+async function sendTracking(b, items, what) {
+  await waitOp((await put(`${BASE}/inboundPlans/${b.planId}/shipments/${b.shipmentId}/trackingDetails`, {
+    trackingDetails: { spdTrackingDetail: { spdTrackingItems: items } },
+  })).operationId, what);
+}
 
 // Returns { error: 'BUSY' | 'NOT_BOOKED' | 'NOT_OWN_DPD' | 'ALREADY' | 'PARCEL_COUNT', … } | { dpd, trackingError? }.
 async function bookDpd({ by }) {
@@ -902,9 +964,7 @@ async function bookDpd({ by }) {
 
     const items = boxes.map((x, i) => ({ boxId: x.boxId, trackingId: d.parcels[i] }));
     try {
-      await waitOp((await put(`${BASE}/inboundPlans/${b.planId}/shipments/${b.shipmentId}/trackingDetails`, {
-        trackingDetails: { spdTrackingDetail: { spdTrackingItems: items } },
-      })).operationId, 'Sending the DPD tracking to Amazon');
+      await sendTracking(b, items, 'Sending the DPD tracking to Amazon');
     } catch (e) {
       logger.error('[amzInbound] DPD tracking to Amazon failed:', e.message);
       return { dpd: dpdView(), trackingError: `${e.message}. The DPD consignment IS booked: press Book DPD again to resend the tracking (it won't book twice).` };
@@ -961,6 +1021,9 @@ async function recover() {
 module.exports = {
   carrierName, start, carriers, confirm, cancel, labels, bookDpd, dpdLabel, frozen, clearBooked, recover, status: snapshot,
   readBoxes, checkBoxes, ALLOWED,
+  // for the Royal Mail box (utils/amzRoyalMailBox.js)
+  Stop, say, get, listAll, shipFrom, todayLondon, activePlanDetails, isBooked, planMatches, describeBooked, cancelPlan, skuTotals, makePlan, bookPlan,
+  boxLabels, trackingOf, kgOf, feeTotal, sellerCentral, royalMailPlans, vetRmPlan, sendTracking, lockRm, releaseRm,
   // rule checks, exported for a dry test
   onePlacements, ownDpd, ownOther, amazonDpd, quoteOf, windowFor, readyStart, londonAt,
 };

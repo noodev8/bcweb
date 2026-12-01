@@ -229,6 +229,8 @@ app.use('/amz-inbound-confirm', require('./routes/amz-inbound-confirm')); // AMZ
 app.use('/amz-inbound-cancel', require('./routes/amz-inbound-cancel')); // AMZ Shipment: the confirm box's Cancel — cancels the unconfirmed plan (free)
 app.use('/amz-inbound-labels', require('./routes/amz-inbound-labels')); // AMZ Shipment: box labels of the booked shipment (PDF for the Zebra) — READ ONLY
 app.use('/amz-dpd-book', require('./routes/amz-dpd-book')); // AMZ Shipment: Book DPD — our own DPD consignment for the booked shipment + tracking to Amazon
+app.use('/amz-royal-mail-box', require('./routes/amz-royal-mail-box')); // AMZ Shipment: the Royal Mail button — one box = its own Amazon shipment + Click & Drop label (books for real)
+app.use('/amz-royal-mail-labels', require('./routes/amz-royal-mail-labels')); // AMZ Shipment: a Royal Mail box's two labels, print / reprint
 app.use('/amz-dpd-label', require('./routes/amz-dpd-label')); // AMZ Shipment: the DPD labels (raw printer commands for the DPD printer) — READ ONLY
 
 // Inventory Management module (docs/inventory-spec.md). Read-only stock lookup: "have we got this, and where is it?".

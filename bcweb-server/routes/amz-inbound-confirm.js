@@ -14,9 +14,9 @@ Purpose: The ONE confirm box of "Do shipment" (part 2, 2026-11-13 — docs/amz-i
          Runs IN THE BACKGROUND (under a minute): answers at once, the screen follows GET /amz-inbound-status.
          The boxes are re-read: if they changed since the press, nothing is booked and the plan is cancelled.
 
-Request Body: { "id": 3, "readyDate": "2026-11-14", "carrier": "own" | "royalmail" | "parcelforce" | "amazon", "maxCost": 2.86, "boxes": 14, "units": 212 }
-              // the job shown; the date picked (today or later); the carrier chosen (own DPD; Royal Mail or Parcel Force, both
-              // Amazon's "Other" (2026-12-01); Amazon's DPD — Amazon's UPS removed 2026-11-27); for Amazon's DPD the price shown (never paid above it)
+Request Body: { "id": 3, "readyDate": "2026-11-14", "carrier": "own" | "parcelforce" | "amazon", "maxCost": 2.86, "boxes": 14, "units": 212 }
+              // the job shown; the date picked (today or later); the carrier chosen (own DPD; Parcel Force =
+              // Amazon's "Other" (2026-12-01; Royal Mail is utils/amzRoyalMailBox.js); Amazon's DPD — Amazon's UPS removed 2026-11-27); for Amazon's DPD the price shown (never paid above it)
 Success Response: { "return_code": "SUCCESS", "job": { ...see amz-inbound-status } }
 =======================================================================================================================================
 Return Codes:
@@ -41,7 +41,7 @@ router.post('/', async (req, res) => {
       return res.json({ return_code: 'NOT_WAITING', message: 'This shipment isn’t waiting to be confirmed any more. Press Do shipment again.' });
     }
     if (r.error === 'BAD_DATE') return res.json({ return_code: 'BAD_DATE', message: 'Pick a ready-to-ship date, today or later' });
-    if (r.error === 'BAD_CARRIER') return res.json({ return_code: 'BAD_CARRIER', message: 'Pick our own DPD, Royal Mail, Parcel Force or Amazon’s DPD' });
+    if (r.error === 'BAD_CARRIER') return res.json({ return_code: 'BAD_CARRIER', message: 'Pick our own DPD, Parcel Force or Amazon’s DPD' });
     const what = `${inbound.carrierName(b.carrier)}${b.carrier === 'amazon' ? ` ≤ £${b.maxCost}` : ''}`;
     logger.info(`[amz-inbound-confirm] job ${b.id} ready ${b.readyDate}, ${what} — by ${req.user.display_name}`);
     return res.json({ return_code: 'SUCCESS', job: r.job });

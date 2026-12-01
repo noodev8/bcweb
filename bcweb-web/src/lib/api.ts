@@ -3585,15 +3585,39 @@ export interface AmzInboundJob {
   result: AmzInboundBooked | null;
 }
 const inboundJob = (b: Record<string, unknown>) => ({ job: (b.job as AmzInboundJob) || null });
+// ROYAL MAIL (owner, 2026-12-01 — server utils/amzRoyalMailBox.js): one box = its own Amazon shipment + a Click & Drop label.
+// placed = Amazon has it booked: the box can only be finished (press again with the same key), never booked twice.
+export interface AmzRoyalMailJob {
+  id: number; key: string; by: string; state: 'running' | 'done' | 'stopped' | 'failed'; step: string; message: string | null;
+  lines: { code: string; qty: number }[]; units: number; placed: boolean; sellerCentral?: string; warnings: string[];
+  result: {
+    planId: string; fba: string; warehouse: string | null; town: string; shipmentNo: number | null; short: number; units: number;
+    trackingNumber: string | null; trackingSent: boolean; labelError: string | null; sellerCentral: string;
+  } | null;
+}
+export function startAmzRoyalMailBox(key: string, lines: { code: string; qty: number }[], dims: { length: string; width: string; height: string; weight: string }) {
+  return request<{ royalMail: AmzRoyalMailJob | null }>(
+    { url: '/amz-royal-mail-box', method: 'POST', data: { key, lines, dims }, timeout: 60000 },
+    (b) => ({ royalMail: (b.royalMail as AmzRoyalMailJob) || null }));
+}
+export function getAmzRoyalMailLabels(planId: string) {
+  return request<{ boxPdf: string | null; rmPdf: string | null; fba: string; trackingNumber: string | null; labelError: string | null }>(
+    { url: '/amz-royal-mail-labels', method: 'POST', data: { planId }, timeout: 120000 },
+    (b) => ({
+      boxPdf: (b.boxPdf as string) || null, rmPdf: (b.rmPdf as string) || null, fba: String(b.fba || ''),
+      trackingNumber: (b.trackingNumber as string) || null, labelError: (b.labelError as string) || null,
+    }));
+}
 export function startAmzInbound(boxes: number, units: number) {
   return request<{ job: AmzInboundJob | null }>({ url: '/amz-inbound-start', method: 'POST', data: { boxes, units } }, inboundJob);
 }
 export function getAmzInboundStatus() {
-  return request<{ job: AmzInboundJob | null }>({ url: '/amz-inbound-status', method: 'GET' }, inboundJob);
+  return request<{ job: AmzInboundJob | null; royalMail: AmzRoyalMailJob | null }>({ url: '/amz-inbound-status', method: 'GET' },
+    (b) => ({ ...inboundJob(b), royalMail: (b.royalMail as AmzRoyalMailJob) || null }));
 }
 // The carriers Amazon offers for the date picked (nothing confirmed): our own DPD, Amazon's DPD with its price, and Other (our own
-// courier that isn't DPD), shown as two choices, Royal Mail and Parcel Force (2026-12-01). amazon = null when Amazon doesn't offer it. (Amazon's UPS removed 2026-11-27, owner.)
-export type AmzInboundCarrier = 'own' | 'royalmail' | 'parcelforce' | 'amazon';
+// courier that isn't DPD), shown as Parcel Force (2026-12-01; Royal Mail is its own button, startAmzRoyalMailBox). amazon = null when Amazon doesn't offer it. (Amazon's UPS removed 2026-11-27, owner.)
+export type AmzInboundCarrier = 'own' | 'parcelforce' | 'amazon';
 export interface AmzCarrierPrice { cost: number; currency: string; voidableUntil: string | null; expires: string | null }
 export interface AmzInboundCarriers {
   readyDate: string; own: boolean; other?: boolean;   // other: absent from a server older than 2026-11-24

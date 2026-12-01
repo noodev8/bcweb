@@ -4,7 +4,7 @@ API Route: amz_inbound_carriers
 =======================================================================================================================================
 Method: POST
 Purpose: The ONE confirm box of "Do shipment" (docs/amz-inbound/PLAN.md), once a ready-to-ship date is picked: asks Amazon for the
-         carriers for that date and answers: is OUR OWN DPD offered (Amazon charges nothing), OTHER (shown as Royal Mail and Parcel Force), and AMAZON'S DPD with Amazon's
+         carriers for that date and answers: is OUR OWN DPD offered (Amazon charges nothing), OTHER (shown as Parcel Force), and AMAZON'S DPD with Amazon's
          price (Amazon's UPS was offered 2026-11-23, removed 2026-11-27 — owner). The owner then chooses one (owner 2026-11-17). Nothing is confirmed or charged (generateTransportationOptions
          + list only), so it's a POST only because Amazon's "generate" is one. Takes a few seconds (Amazon works it out).
 
@@ -15,7 +15,7 @@ Success Response:
   "carriers": {
     "readyDate": "2026-11-19",
     "own": true,                                             // our own DPD offered
-    "other": true,                                           // Amazon's "Other" offered = Royal Mail and Parcel Force (2026-12-01)
+    "other": true,                                           // Amazon's "Other" offered = Parcel Force (2026-12-01)
     "amazon": { "cost": 2.86, "currency": "GBP",             // Amazon's DPD and its price; null when Amazon doesn't offer it
                 "voidableUntil": "2026-11-20T…Z" | null, "expires": "…" | null }
   }

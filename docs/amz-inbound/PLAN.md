@@ -234,9 +234,13 @@ Owner, 2026-11-17: "can we build it to let me choose and tell me the cost for am
 - **Other (2026-11-24)**, for Royal Mail: `USE_YOUR_OWN_CARRIER / GROUND_SMALL_PARCEL`, carrier "Other", no quote. Handled as our own DPD
   (delivery window confirmed, nothing charged by Amazon) but no Book DPD, and the tracking guard still only takes DPD parcel numbers, so
   the Royal Mail tracking goes in Seller Central by hand. **Its carrier code wasn't recorded either**: matched on the name "Other" or a
-  code starting `OTH` (`ownOther`). Check it shows on the first box.
-  **Split in two on screen 2026-12-01 (owner): Royal Mail and Parcel Force.** Both book the same Amazon "Other"; the name is only ours
-  (screen + bclog), so after a server restart it isn't known which was picked. Amazon's own Parcelforce carrier is deliberately not used.
+  code starting `OTH` (`ownOther`). Read live 2026-12-01: it's `{ name: "Other" }`, no code.
+  **Shown as Parcel Force since 2026-12-01 (owner).** The name is only ours (screen + bclog). Amazon's own Parcelforce carrier is
+  deliberately not used.
+- **Royal Mail is single boxes every time (owner, 2026-12-01)**: not in the confirm box. Its own button beside Pack box makes your box ONE
+  Amazon shipment ("Other", ready today, no confirm box, a fee stops it) with ONE Click & Drop Tracked 48 label, and marks that box
+  shipped. Rules: `utils/amzRoyalMailBox.js`. Its tracking is sent to Amazon straight away. Booked Royal Mail plans stay open on Amazon until
+  marked shipped in Seller Central; Do shipment ignores them and never cancels them. Not yet pressed on a real box.
 - **The write guard** still refuses any transportation confirm whose id wasn't vetted (`pickCarrier`): own DPD / Other with no quote, or Amazon's
   DPD at or under the price shown. The other carriers can never be confirmed.
 - The booked notice and the bclog line name the carrier and Amazon's price.

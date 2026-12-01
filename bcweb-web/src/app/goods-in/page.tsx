@@ -87,7 +87,7 @@ function YourAmzBox() {
   // pop-up was open is in the box too.
   async function pack(d: ActiveDims) {
     const now = readActiveBox(user);
-    if (packing || activeUnits(now) === 0) return;
+    if (packing || activeUnits(now) === 0 || now.shipKey !== null) return;
     setActiveDims(user, d);
     setSizeOpen(false);
     setPacking(true);
@@ -124,7 +124,8 @@ function YourAmzBox() {
           <CubeIcon className="h-5 w-5 shrink-0 text-slate-500" />
           <span className="flex-1"><span className="font-semibold">Your AMZ box: {units} {units === 1 ? 'shoe' : 'shoes'}</span>, not packed yet.</span>
           {packError && <span className="text-sm font-medium text-red-700">{packError}</span>}
-          <button type="button" onClick={() => { setPackError(null); setSizeOpen(true); }} disabled={packing}
+          <button type="button" onClick={() => { setPackError(null); setSizeOpen(true); }} disabled={packing || box.shipKey !== null}
+            title={box.shipKey !== null ? 'Royal Mail was pressed on this box: finish it on AMZ Shipment' : undefined}
             className="flex shrink-0 items-center gap-1.5 rounded-md bg-brand-600 px-3 py-1 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-40">
             <CheckCircleIcon className="h-4 w-4" />{packing ? 'Packing…' : box.refill ? `Pack as Box ${box.refill.box}` : 'Pack box'}
           </button>
