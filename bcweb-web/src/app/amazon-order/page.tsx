@@ -191,7 +191,7 @@ SIMMER (owner, 2026-10-21) took the place of COLD (sold before, not in 6 months 
         - 1 EACH — Simmer's lever, in Boost's slot on the panel (Boost is Warm's). One press puts 1 against every Simmer size on screen: Pick 1 if the shelf
           has one above Pick keep, else Order 1 (pick first, the fill's own rule). Can't get, or no supplier, leaves Order empty.
           It rewrites those rows' boxes like a rate fill, and writes only the boxes — Confirm Basket sends them as ever. Search is
-          allowed (unlike Boost): one each is the same answer for any slice of the list.
+          allowed (as on Boost): one each is the same answer for any slice of the list.
 
 BOOST (owner, 2026-10-21) — a Warm-only lever beside Pick keep. Warm runs from just over £3 a unit to just under the Hot line (~£16),
       and the rate fill reads units sold only, so a £12 size and a £3.50 size that each sold once got the same 1–2 units. A £10+ size
@@ -202,8 +202,10 @@ BOOST (owner, 2026-10-21) — a Warm-only lever beside Pick keep. Warm runs from
       own split; Can't get leaves Order alone. NO SEASON TEST (owner, 2026-10-21 — "ignore season for the boost. Can't get will
       filter them out naturally"): an in-season tick was built and taken out the same day; a style the supplier has finished with is
       marked Can't get, and one still sold while in stock is worth having. It previews the whole basket now and after (numbers only, no item list — owner), and writes nothing until
-      Apply — and Apply only writes the boxes (scratchpad), Confirm Basket sends them as ever. Enabled only on the WHOLE Warm list
-      (cuts allowed; any search step or season filter disables it). NOTHING REMEMBERED (owner, 2026-10-22 — "a boost should simply be
+      Apply — and Apply only writes the boxes (scratchpad), Confirm Basket sends them as ever. Works on the Warm sizes ON SCREEN —
+      search, season filter and cuts all allowed (owner, 2026-12-01; until then whole list only, a leftover of the remembered
+      pre-boost numbers below — with nothing remembered, boosting a slice is the same answer as boosting all and keeping that
+      slice). The "basket now / after" totals stay whole-basket. NOTHING REMEMBERED (owner, 2026-10-22 — "a boost should simply be
       a quicker way for me to go down the list... Its like a calculator as such. Nothing remembered. My core list is the list and units
       itself"): every Apply multiplies what the boxes hold NOW, so ×2 then ×2 again is ×4, and a number typed by hand is boosted like
       any other. There is no Remove — Clear basket is the way back ("if I got confused, I would clear basket and carry on"). Until
@@ -1850,11 +1852,11 @@ function AmazonOrderContent() {
     return { total, unpriced };
   }, [orderOnScreen, rowByCode]);
 
-  // BOOST (owner, 2026-10-21) — see BOOST in the header and planBoost above. Only on the WHOLE Warm list: no search step, no season
-  // filter, listed SKUs only. Cuts are allowed — they are how the operator works the list down first.
-  const boostReady = potentialOnly && includes.length === 0 && excludes.length === 0 && seasonFilter === null
-    && listing === 'on' && supplyOn && !ordering;
-  const boostWhyNot = !potentialOnly ? 'Boost works on Warm only' : !boostReady ? 'Boost works on the whole Warm list — no search or season filter' : undefined;
+  // BOOST (owner, 2026-10-21) — see BOOST in the header and planBoost above. Warm only, listed SKUs only, Can't get on. Search,
+  // season filter and cuts are all allowed (owner, 2026-12-01 — "allow boost on filtered lists"): it works on whatever Warm slice
+  // is on screen, as 1 each does on Simmer.
+  const boostReady = potentialOnly && listing === 'on' && supplyOn && !ordering;
+  const boostWhyNot = !potentialOnly ? 'Boost works on Warm only' : !boostReady ? "Boost works on the On Amazon list with Can't get on" : undefined;
   const boostCandidates = useMemo(() => (boostReady ? visible.filter((r) => r.on_amazon) : NO_ROWS), [boostReady, visible]);
   const [boostOpen, setBoostOpen] = useState(false);
   const [boostSettings, setBoostSettings] = useState<BoostSettings>(BOOST_DEFAULTS);
@@ -2386,7 +2388,7 @@ function AmazonOrderContent() {
           </div>
 
           {/* THE PRESET'S LEVER — one fixed-width slot, always on the panel so the row never moves: 1 EACH on Simmer (see SIMMER in the
-              header), BOOST otherwise — disabled (with the reason as its title) off the whole Warm list. Fixed width: a second button
+              header), BOOST otherwise — disabled (with the reason as its title) off Warm. Fixed width: a second button
               here wrapped the row (2026-10-21). It reads "Boost" whether or not a boost is live (owner, 2026-10-22 — the "Boosted ×2"
               label and its pressed look went: "we dont need anything there"); the dialog says what is boosted. See BOOST in the header. */}
           {simmerOnly ? (
