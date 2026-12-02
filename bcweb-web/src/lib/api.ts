@@ -3590,14 +3590,18 @@ const inboundJob = (b: Record<string, unknown>) => ({ job: (b.job as AmzInboundJ
 export interface AmzRoyalMailJob {
   id: number; key: string; by: string; state: 'running' | 'done' | 'stopped' | 'failed'; step: string; message: string | null;
   lines: { code: string; qty: number }[]; units: number; placed: boolean; sellerCentral?: string; warnings: string[];
+  refillBox?: number | null;
   result: {
     planId: string; fba: string; warehouse: string | null; town: string; shipmentNo: number | null; short: number; units: number;
     trackingNumber: string | null; trackingSent: boolean; labelError: string | null; sellerCentral: string;
+    removedBox?: number | null; refillWarning?: string | null;   // an unpacked box: the stored box taken out (or why not)
   } | null;
 }
-export function startAmzRoyalMailBox(key: string, lines: { code: string; qty: number }[], dims: { length: string; width: string; height: string; weight: string }) {
+// refill = your box is an unpacked stored box: it comes out of the stored boxes when this one ships (owner, 2026-12-02).
+export function startAmzRoyalMailBox(key: string, lines: { code: string; qty: number }[], dims: { length: string; width: string; height: string; weight: string },
+  refill: { box: number; expect: { code: string; qty: number }[] } | null = null) {
   return request<{ royalMail: AmzRoyalMailJob | null }>(
-    { url: '/amz-royal-mail-box', method: 'POST', data: { key, lines, dims }, timeout: 60000 },
+    { url: '/amz-royal-mail-box', method: 'POST', data: { key, lines, dims, refill }, timeout: 60000 },
     (b) => ({ royalMail: (b.royalMail as AmzRoyalMailJob) || null }));
 }
 export function getAmzRoyalMailLabels(planId: string) {

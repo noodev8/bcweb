@@ -36,6 +36,9 @@ button will do the amz shipment and click and drop label for that current box").
 marked shipped here (archived, off C3-Amazon), and ONE Click & Drop label, its tracking sent to Amazon; both labels print on the box label printer. It never becomes a
 packed box, so the packed boxes and Do shipment are untouched. Rules: server utils/amzRoyalMailBox.js. While the box carries a shipKey it
 may be booked already, so it can't be scanned into or packed, only finished with Royal Mail (the same key never books twice).
+UNPACK THEN ROYAL MAIL (owner, 2026-12-02: "let me unpack a box and then do royal mail"): on an unpacked Box N the refill goes with the
+press, and once Amazon has it Box N is DELETED from the stored boxes (the later ones move down one, as Delete box) — its shoes never go
+in both. Its Cancel (stop refilling) is hidden once Royal Mail is pressed, so finishing it always takes Box N out.
 
 MARK SHIPPED (owner, 2026-10-01: "the shipped button should clear the whole shipment"). Live. POST /amz-shipment-ship, one transaction:
 the stored shipment is archived to amzshipment_archive under a new shipment id, the boxed units come off the C3-Amazon shelf
@@ -543,8 +546,8 @@ function Packing({ initial, autoBack, onShipped }: {
   const allPacked = boxes.length > 0 && notPacked.length === 0 && mineUnits === 0 && refillNo === null;
   // Pack is pressable with anything in your box; an unsized box opens the Box size pop-up instead of packing.
   const canPack = mineUnits > 0 && !working && mine.shipKey === null;
-  // Royal Mail: any box of your own that isn't a stored one being refilled (that one is in the shipment already).
-  const canRoyalMail = mineUnits > 0 && !working && refillNo === null && rmJob?.state !== 'running';
+  // Royal Mail: any box of your own — an unpacked stored box too, which then comes out of the shipment (owner, 2026-12-02).
+  const canRoyalMail = mineUnits > 0 && !working && rmJob?.state !== 'running';
 
   async function rereadBoxes(): Promise<boolean> {
     const res = await getAmzShipmentBoxes();
@@ -698,8 +701,18 @@ function Packing({ initial, autoBack, onShipped }: {
     setRmMsg(null);
     const hadKey = mine.shipKey !== null;
     const key = startShipKey(user);
-    const res = await startAmzRoyalMailBox(key, mine.lines.map((l) => ({ code: l.code, qty: l.qty })), d);
+    const res = await startAmzRoyalMailBox(key, mine.lines.map((l) => ({ code: l.code, qty: l.qty })), d, mine.refill);
     if (!res.success) {
+      // An unpacked box that changed on another screen: as Pack's STALE — stop refilling, keep the shoes, nothing booked.
+      if (res.return_code === 'STALE' && mine.refill && !hadKey) {
+        const was = mine.refill.box;
+        clearShipKey(user);
+        setRefill(user, null);
+        await rereadBoxes();
+        setWorking(false);
+        setBoxError(`Box ${was} has changed on another screen, so nothing was booked. Your box is now a new box: press Royal Mail again to send it.`);
+        return;
+      }
       // Refused before anything started: an ordinary box again. No answer, or a box pressed before: it may be booked, so it keeps its key.
       const refused = res.return_code !== undefined && !['NETWORK_ERROR', 'SERVER_ERROR'].includes(res.return_code);
       if (refused && !hadKey) clearShipKey(user);
@@ -730,6 +743,7 @@ function Packing({ initial, autoBack, onShipped }: {
     setLastScan(null);
     setScanError(null);  // a "Royal Mail was pressed on this box" refusal is over: the next box can be scanned
     setMenuOpen(false);
+    if (j.refillBox != null) await rereadBoxes(); // an unpacked box: its stored box is gone, the later ones renumbered
     await printRoyalMailLabels(j.result.planId);
     refocus();
   }
@@ -1443,7 +1457,8 @@ function Packing({ initial, autoBack, onShipped }: {
               {!onMine && (shown.locked
                 ? <span className="flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800"><CheckCircleIcon className="h-3 w-3" />PACKED</span>
                 : <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">NOT PACKED</span>)}
-              {onMine && refillNo !== null && (
+              {/* Not once Royal Mail was pressed: it may be booked, and finishing it is what takes the stored box out. */}
+              {onMine && refillNo !== null && mine.shipKey === null && (
                 <button type="button" onClick={() => { setRefill(user, null); refocus(); }}
                   title={`Leave Box ${refillNo} as it is stored — what's in your box stays, to pack as a new box`}
                   className="text-xs font-medium text-slate-500 underline hover:text-slate-800">Cancel</button>
@@ -1497,7 +1512,7 @@ function Packing({ initial, autoBack, onShipped }: {
                       onClick={() => setSizeOpen('royalmail')}
                       disabled={!canRoyalMail}
                       title={mineUnits === 0 ? 'Nothing in your box yet'
-                        : refillNo !== null ? `Box ${refillNo} is in the shipment already. Delete it there to send it by Royal Mail.`
+                        : refillNo !== null ? `Send Box ${refillNo} by Royal Mail instead: its own Amazon shipment and Click & Drop label, and Box ${refillNo} comes out of the shipment (the boxes after it move down one)`
                         : 'Send this one box by Royal Mail: its own Amazon shipment and its own Click & Drop label'}
                       className="flex items-center gap-2 rounded-lg border border-red-300 bg-white px-5 py-2.5 text-base font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                     >
@@ -1664,7 +1679,9 @@ function Packing({ initial, autoBack, onShipped }: {
                     <span className="flex-1">
                       <span className="font-semibold">Sent by Royal Mail: {rmJob.result.fba}{rmJob.result.warehouse ? ` to ${rmJob.result.warehouse}` : ''}</span>, {rmJob.result.units} units.
                       {rmJob.result.trackingNumber && <> Tracking <span className="select-all font-mono font-semibold">{rmJob.result.trackingNumber}</span>{rmJob.result.trackingSent ? ', sent to Amazon.' : ': NOT on Amazon yet.'}</>}
+                      {rmJob.result.removedBox != null && <> Box {rmJob.result.removedBox} taken out of the shipment.</>}
                       {' '}<a href={rmJob.result.sellerCentral} target="_blank" rel="noreferrer" className="font-semibold underline">Open in Seller Central</a>
+                      {rmJob.result.refillWarning && <span className="block font-semibold text-red-700">{rmJob.result.refillWarning}</span>}
                     </span>
                     <button type="button" disabled={rmPrinting} onClick={() => rmJob.result && printRoyalMailLabels(rmJob.result.planId)}
                       className="flex items-center gap-1.5 rounded border border-emerald-300 bg-white px-2.5 py-1 font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40">
@@ -1689,7 +1706,9 @@ function Packing({ initial, autoBack, onShipped }: {
               initial={mine.dims}
               packLabel={sizeOpen === 'royalmail' ? 'Send by Royal Mail' : refillNo !== null ? `Pack as Box ${refillNo}` : 'Pack box'}
               canPack={sizeOpen === 'royalmail' ? canRoyalMail : canPack}
-              note={sizeOpen === 'royalmail' ? 'Books this box with Amazon as its own shipment, makes its Royal Mail label (up to 20 kg), sends Amazon the tracking and marks it shipped here. It can’t be undone here.' : undefined}
+              note={sizeOpen === 'royalmail'
+                ? `Books this box with Amazon as its own shipment, makes its Royal Mail label (up to 20 kg), sends Amazon the tracking and marks it shipped here.${refillNo !== null ? ` Box ${refillNo} comes out of the shipment, the boxes after it move down one.` : ''} It can’t be undone here.`
+                : undefined}
               onPack={(d) => void (sizeOpen === 'royalmail' ? royalMail(d) : pack(d))}
               onClose={() => { setSizeOpen(null); refocus(); }}
             />

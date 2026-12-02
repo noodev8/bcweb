@@ -6,7 +6,13 @@ THE copy of the rules. Owner, 2026-12-01: "royal mail is single boxes every time
 this button will do the amz shipment and click and drop label for that current box."
 
 The box is the user's own box (in their browser, never stored in amzshipment), so it takes no box number and the packed boxes waiting for
-Do shipment are not touched, renumbered or frozen by it. One press, in the background (GET /amz-inbound-status → royalMail):
+Do shipment are not touched, renumbered or frozen by it — EXCEPT an UNPACKED box (owner, 2026-12-02: "let me unpack a box and then do
+royal mail"): your box is then a refill of stored Box N (`refill` = { box, expect }, as Pack sends it). The press checks Box N is still
+what the screen showed before anything is booked (STALE otherwise), and step 3 DELETES Box N from amzshipment, the boxes after it moving
+down one (utils/amzShipment.js → deleteBoxAndRenumber, as Delete box), in the same transaction as the archive — so its shoes are never in
+both shipments. Not while Do shipment is booked (the boxes are frozen: BOOKED). Should Box N change on another bench in the 1–3 minutes
+the booking takes, it is NOT deleted and the result says so loudly (refillWarning): a person deletes it.
+One press, in the background (GET /amz-inbound-status → royalMail):
   1. CHECKS    size and weight given, every code has an Amazon SKU, at most Royal Mail's 20 kg, Click & Drop answers. Nothing made yet.
   2. AMAZON    the same steps as Do shipment, from utils/amzInbound.js (makePlan / bookPlan): drafts cleared, plan, one pack group, one
                warehouse, carrier Amazon's "Other", ready TODAY. There is no confirm box, so a placement fee, or a warehouse address that
@@ -36,7 +42,7 @@ const inbound = require('./amzInbound');
 const clickDrop = require('./clickDrop');
 const { query } = require('../database');
 const { withTransaction } = require('./transaction');
-const { cleanDims, cleanLines, lookupAmzProduct, takeOffShelf, nextShipmentId } = require('./amzShipment');
+const { cleanDims, cleanLines, lookupAmzProduct, takeOffShelf, nextShipmentId, lockBoxIfUnchanged, deleteBoxAndRenumber } = require('./amzShipment');
 const { logActivity, writeBcLog } = require('./bclog');
 const logger = require('./logger');
 
@@ -47,7 +53,8 @@ const SERVICE = clickDrop.SERVICE_CODES[5]; // Tracked 48
 const KEY = /^[a-z0-9]{8,24}$/;
 
 // The last press (in memory): { id, key, by, state: 'running'|'done'|'stopped'|'failed', step, log, warnings, message, lines, units,
-//   placed, result: { planId, fba, warehouse, town, shipmentNo, units, short, trackingNumber, trackingSent, labelError, sellerCentral } }
+//   placed, refillBox, result: { planId, fba, warehouse, town, shipmentNo, units, short, trackingNumber, trackingSent, labelError,
+//   sellerCentral, removedBox, refillWarning } }   refillBox = the stored box this one was unpacked from (null = a new box).
 // `placed` = Amazon has it booked, so the box may only be continued (the screen keeps it locked).
 let job = null;
 let seq = 0;
@@ -63,9 +70,11 @@ async function bookedPlan(key) {
 }
 
 // Returns { error, message } | { job }.
-async function start({ by, key, lines, dims }) {
+async function start({ by, key, lines, dims, refill }) {
   if (!KEY.test(String(key || ''))) return { error: 'MISSING_FIELDS', message: 'key is required' };
   if (job && job.key === key && (job.state === 'running' || job.state === 'done')) return { job: status() };
+  const rf = refill == null ? null : cleanRefill(refill);
+  if (rf === false) return { error: 'MISSING_FIELDS', message: 'refill must be { box, expect }' };
   const qtyByCode = cleanLines(lines);
   if (!qtyByCode || !qtyByCode.size) return { error: 'MISSING_FIELDS', message: 'The box is empty' };
   const d = cleanDims(dims);
@@ -81,6 +90,14 @@ async function start({ by, key, lines, dims }) {
     if (had) had.qty += qty; else bySku.set(p.sku, { ...p, qty });
   }
   inbound.shipFrom(); // throws when the phone is missing, before anything is sent
+  // An unpacked box: it comes out of the stored shipment on success, so it must still be there as shown, and the boxes not frozen.
+  // A box already booked by an earlier press is let through (it must be finished): markShipped checks again and warns if it can't.
+  if (rf && !(await bookedPlan(key))) {
+    const booked = inbound.frozen();
+    if (booked) return { error: 'BOOKED', message: `The shipment is booked with Amazon${booked.fba ? ` (${booked.fba})` : ''}, so Box ${rf.box} can't come out of it until it's marked shipped` };
+    const same = await withTransaction((client) => lockBoxIfUnchanged(client, rf.box, rf.expect));
+    if (!same) return { error: 'STALE', message: `Box ${rf.box} has changed on another screen, so nothing was booked` };
+  }
   try {
     await clickDrop.findByReference(`rm-${key}`); // is Click & Drop answering? Asked before Amazon is booked.
   } catch (e) {
@@ -96,9 +113,9 @@ async function start({ by, key, lines, dims }) {
   const units = box.lines.reduce((n, l) => n + l.qty, 0);
   job = {
     id: seq, key, by, startedAt: new Date().toISOString(), state: 'running', step: 'Starting', log: [], warnings: [], message: null,
-    lines: [...qtyByCode].map(([code, qty]) => ({ code, qty })), units, placed: false, result: null,
+    lines: [...qtyByCode].map(([code, qty]) => ({ code, qty })), units, placed: false, refillBox: rf ? rf.box : null, result: null,
   };
-  run(job, box, { products: [...bySku.values()], d, qtyByCode }).catch((e) => logger.error('[amzRoyalMailBox]', e.message)); // never throws
+  run(job, box, { products: [...bySku.values()], d, qtyByCode, refill: rf }).catch((e) => logger.error('[amzRoyalMailBox]', e.message)); // never throws
   return { job: status() };
 }
 
@@ -136,6 +153,7 @@ async function run(j, box, parts) {
     j.result = {
       planId: b.planId, fba: b.fba, warehouse: b.warehouse, town: b.town, shipmentNo: shipped.shipmentNo, short: shipped.short,
       units: j.units, trackingNumber: null, trackingSent: false, labelError: null, sellerCentral: b.sellerCentral,
+      removedBox: shipped.removedBox, refillWarning: shipped.refillWarning,
     };
     say('Making the Royal Mail label', j);
     try {
@@ -184,14 +202,38 @@ async function resume(planId, box) {
   return b;
 }
 
-// The archive + stock, once per key (the bclog line is written in the same transaction, and read under amzshipment's lock).
-async function markShipped(j, b, { products, d, qtyByCode }) {
+// refill as the screen sends it → { box, expect }, or false when it isn't one.
+function cleanRefill(r) {
+  const box = Number(r && r.box);
+  if (!Number.isInteger(box) || box < 1 || !Array.isArray(r.expect) || !r.expect.length) return false;
+  return { box, expect: r.expect.map((l) => ({ code: String((l && l.code) || '').trim(), qty: Number(l && l.qty) })) };
+}
+
+// The archive + stock, once per key (the bclog line is written in the same transaction, and read under amzshipment's lock). An unpacked
+// box's stored Box N is deleted in the same transaction (see the header), so it is taken out exactly once, with the shipping.
+async function markShipped(j, b, { products, d, qtyByCode, refill }) {
   return withTransaction(async (client) => {
+    // Pack / Delete's lock first, then the table's (the order they take them in), so the stored box numbers can't move under this.
+    if (refill) await client.query(`SELECT pg_advisory_xact_lock(hashtext('amzshipment:new-box'))`);
     const shipmentNo = await nextShipmentId(client); // takes the lock
     const done = (await client.query(
       `SELECT log FROM bclog WHERE section = $1 AND log LIKE $2 LIMIT 1`, [SECTION, `Royal Mail box ${j.key} shipped: %`]
     )).rows[0];
-    if (done) return { shipmentNo: Number((done.log.match(/shipment (\d+)/) || [])[1]) || null, short: 0 };
+    if (done) {
+      const removed = (done.log.match(/Box (\d+) taken out/) || [])[1];
+      return { shipmentNo: Number((done.log.match(/shipment (\d+)/) || [])[1]) || null, short: 0, removedBox: removed ? Number(removed) : null, refillWarning: null };
+    }
+    let removedBox = null;
+    let refillWarning = null;
+    if (refill) {
+      const booked = inbound.frozen();
+      if (!booked && (await lockBoxIfUnchanged(client, refill.box, refill.expect))) {
+        await deleteBoxAndRenumber(client, refill.box);
+        removedBox = refill.box;
+      } else {
+        refillWarning = `Box ${refill.box} was NOT taken out of the shipment (${booked ? 'the shipment is booked with Amazon' : 'it changed on another screen'}). Delete it there, or its shoes go twice.`;
+      }
+    }
     for (const p of products) {
       await client.query(
         `INSERT INTO amzshipment_archive (id, box, supplier, code, sku, fnsku, qty, weight, length, height, width)
@@ -201,8 +243,9 @@ async function markShipped(j, b, { products, d, qtyByCode }) {
     }
     const taken = await takeOffShelf(client, qtyByCode);
     const short = [...qtyByCode].reduce((n, [code, qty]) => n + Math.max(0, qty - (taken.get(code) || 0)), 0);
-    await writeBcLog(client, { who: j.by, section: SECTION, log: `Royal Mail box ${j.key} shipped: ${b.fba} to ${b.warehouse || '?'}, shipment ${shipmentNo}, ${j.units} units, ${short} not on C3-Amazon` });
-    return { shipmentNo, short };
+    const fromBox = removedBox ? `, Box ${removedBox} taken out of the stored boxes` : refill ? `, Box ${refill.box} NOT taken out (changed)` : '';
+    await writeBcLog(client, { who: j.by, section: SECTION, log: `Royal Mail box ${j.key} shipped: ${b.fba} to ${b.warehouse || '?'}, shipment ${shipmentNo}, ${j.units} units, ${short} not on C3-Amazon${fromBox}` });
+    return { shipmentNo, short, removedBox, refillWarning };
   });
 }
 

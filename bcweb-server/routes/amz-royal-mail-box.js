@@ -9,11 +9,14 @@ Purpose: AMZ Shipment's "Royal Mail" button (owner, 2026-12-01 — rules in util
          The same key never books twice: pressed again it returns the run, or continues the plan already booked.
 
 Request Body: { "key": "k3f9…", "lines": [ { "code": "1010551-039", "qty": 2 } ],
-                "dims": { "length": "46", "width": "46", "height": "33", "weight": "12.5" } }
+                "dims": { "length": "46", "width": "46", "height": "33", "weight": "12.5" },
+                "refill": { "box": 7, "expect": [ { "code": "1010551-039", "qty": 2 } ] } }   // optional: an UNPACKED Box 7 — taken out of
+                                                                                              // the stored boxes on success (owner, 2026-12-02)
 Success Response: { "return_code": "SUCCESS", "royalMail": { ...see utils/amzRoyalMailBox.js → job } }
 =======================================================================================================================================
 Return Codes:
 "SUCCESS" · "MISSING_FIELDS" · "NOT_MEASURED" · "BAD_WEIGHT" (over Royal Mail's limit) · "NO_SKU" · "BUSY" (another box, or Do shipment) ·
+"STALE" (the unpacked box changed on another screen) · "BOOKED" (Do shipment booked, the stored boxes are frozen) ·
 "CLICKDROP_ERROR" (not answering; nothing booked) · "UNAUTHORIZED" · "SERVER_ERROR". Every one but SUCCESS / SERVER_ERROR = nothing started.
 =======================================================================================================================================
 */
@@ -28,8 +31,8 @@ router.use(verifyToken);
 
 router.post('/', async (req, res) => {
   try {
-    const { key, lines, dims } = req.body || {};
-    const r = await royalMailBox.start({ by: req.user.display_name, key, lines, dims });
+    const { key, lines, dims, refill } = req.body || {};
+    const r = await royalMailBox.start({ by: req.user.display_name, key, lines, dims, refill });
     if (r.error) return res.json({ return_code: r.error, message: r.message });
     return res.json({ return_code: 'SUCCESS', royalMail: r.job });
   } catch (err) {
