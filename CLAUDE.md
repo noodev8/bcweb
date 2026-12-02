@@ -8,7 +8,7 @@ A **modular internal platform** for Brookfield Comfort (UK footwear e-commerce, 
 
 **Dashboard:** a **Daily** hero first, then every other screen **once** in six group tiles. Never put a screen in two groups or repeat a Daily screen in the menu.
 
-**Admin vs not admin** (`app_users.is_admin`, switched on Admin → Users): not admin sees only Customer Orders, Goods In, AMZ Shipment, Pick and Location — their dashboard is those five buttons. The list is `bcweb-web/src/lib/userAccess.ts` (THE copy). Hidden on screen only (owner's call) — don't add route-level refusals; only the Users screen's writes check it. Same screen: each login gets **Pack box OR Royal Mail** for its AMZ box on AMZ Shipment and Goods In (`app_users.amz_box_finish`), the other hidden — a box Royal Mail was already pressed on still shows Royal Mail to finish it.
+**Admin vs not admin** (`app_users.is_admin`, switched on Admin → Users): not admin sees only Customer Orders, Goods In, AMZ Shipment, Pick and Location — their dashboard is those five buttons. The list is `bcweb-web/src/lib/userAccess.ts` (THE copy). Hidden on screen only (owner's call) — don't add route-level refusals; only the Users screen's writes check it. Same screen: ONE switch for everyone — **Pack box OR Royal Mail** for the AMZ box on AMZ Shipment and Goods In, the other hidden (`utils/amzBoxFinish.js`, THE copy; not per user — owner) — a box Royal Mail was already pressed on still shows Royal Mail to finish it.
 
 ## Structure — two apps in one repo
 

@@ -12,16 +12,14 @@ Admins only (NOT_ADMIN otherwise): the web app hides the screen from a non-admin
 `is_you` marks the caller's own row: the screen does not let you change your own access (routes/user-set-admin.js), so no admin can
          lock themselves out.
 
-`amz_box_finish` = 'pack' | 'royalmail', the AMZ box button the login gets (owner, 2026-12-02 — routes/user-set-amz-box.js).
-
 READ ONLY.
 =======================================================================================================================================
 Success Response:
 {
   "return_code": "SUCCESS",
   "users": [
-    { "id": 2, "display_name": "Andreas", "username": "…", "is_admin": true, "is_you": true, "amz_box_finish": "pack" },
-    { "id": 12, "display_name": "Dougie", "username": "…", "is_admin": false, "is_you": false, "amz_box_finish": "royalmail" }
+    { "id": 2, "display_name": "Andreas", "username": "…", "is_admin": true, "is_you": true },
+    { "id": 12, "display_name": "Dougie", "username": "…", "is_admin": false, "is_you": false }
   ]
 }
 =======================================================================================================================================
@@ -47,7 +45,7 @@ router.get('/', async (req, res) => {
   }
   try {
     const r = await query(
-      `SELECT id, display_name, username, is_admin, amz_box_finish
+      `SELECT id, display_name, username, is_admin
          FROM app_users
         WHERE active = true
         ORDER BY is_admin DESC, display_name`
@@ -58,7 +56,6 @@ router.get('/', async (req, res) => {
       username: u.username,
       is_admin: u.is_admin === true,
       is_you: u.id === req.user.id,
-      amz_box_finish: u.amz_box_finish === 'royalmail' ? 'royalmail' : 'pack',
     }));
     return res.json({ return_code: 'SUCCESS', users });
   } catch (err) {

@@ -14,26 +14,45 @@ Purpose: Switch each login between ADMIN (every screen) and NOT ADMIN (only the 
          A non-admin never sees this screen (AppShell sends them to the dashboard), and the server answers NOT_ADMIN anyway.
 
 AMZ BOX (owner, 2026-12-02: "a swap for pack box or for royal mail for amz shipment - goods in amz ... whichever one isnt selected
-         gets hidden"). Second switch per login: Pack box or Royal Mail, the one button that login gets for its AMZ box on AMZ Shipment
-         and Goods In (POST /user-set-amz-box, bclog 'Users'). Your own row has it too — it locks nobody out. A box Royal Mail was
-         already pressed on still shows Royal Mail to finish it, whatever the switch says.
+         gets hidden ... its just one choice - not per user"). ONE switch above the logins: Pack box or Royal Mail, the one button
+         everyone gets for their AMZ box on AMZ Shipment and Goods In (POST /amz-box-finish-set, bclog 'Users'; rules in server
+         utils/amzBoxFinish.js). Those screens read it fresh each time they open. A box Royal Mail was already pressed on still shows
+         Royal Mail to finish it, whatever the switch says.
 
-Adding a login is still `node scripts/seed-user.js` (it starts as admin, Pack box) — no signup here.
+Adding a login is still `node scripts/seed-user.js` (it starts as admin) — no signup here.
 =======================================================================================================================================
 */
 
 import { useState } from 'react';
 import AppShell from '@/components/AppShell';
 import { useApiQuery } from '@/lib/useApiQuery';
-import { getUsers, setUserAdmin, setUserAmzBox, type AppUserRow, type AmzBoxFinish } from '@/lib/api';
+import { getUsers, setUserAdmin, setAmzBoxFinish, type AppUserRow, type AmzBoxFinish } from '@/lib/api';
+import { NON_ADMIN_SCREENS } from '@/lib/userAccess';
+import { useAmzBoxFinish } from '@/lib/amzBoxFinish';
 
 const FINISHES: { value: AmzBoxFinish; label: string }[] = [{ value: 'pack', label: 'Pack box' }, { value: 'royalmail', label: 'Royal Mail' }];
-import { NON_ADMIN_SCREENS } from '@/lib/userAccess';
 
 export default function UsersPage() {
   const { data: users, error, isLoading, mutate } = useApiQuery('users-list', () => getUsers());
   const [savingId, setSavingId] = useState<number | null>(null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  // AMZ BOX (see the header): the one choice for everyone, and its save in flight.
+  const amzBox = useAmzBoxFinish();
+  const [savingFinish, setSavingFinish] = useState(false);
+
+  async function changeFinish(finish: AmzBoxFinish) {
+    if (amzBox.finish === finish || savingFinish) return;
+    setSavingFinish(true);
+    setMessage(null);
+    const res = await setAmzBoxFinish(finish);
+    await amzBox.refresh();
+    setSavingFinish(false);
+    if (res.success && res.data) {
+      setMessage({ ok: true, text: `Everyone now gets ${res.data.amz_box_finish === 'royalmail' ? 'Royal Mail' : 'Pack box'} for their AMZ box. It shows the next time AMZ Shipment or Goods In is opened.` });
+    } else {
+      setMessage({ ok: false, text: res.error || 'Could not change the AMZ box button' });
+    }
+  }
 
   async function change(u: AppUserRow, toAdmin: boolean) {
     if (u.is_admin === toAdmin || savingId !== null) return;
@@ -50,29 +69,37 @@ export default function UsersPage() {
     setSavingId(null);
   }
 
-  async function changeFinish(u: AppUserRow, finish: AmzBoxFinish) {
-    if (u.amz_box_finish === finish || savingId !== null) return;
-    setSavingId(u.id);
-    setMessage(null);
-    const res = await setUserAmzBox(u.id, finish);
-    if (res.success && res.data) {
-      const saved = res.data;
-      await mutate((rows) => rows?.map((r) => (r.id === saved.id ? { ...r, amz_box_finish: saved.amz_box_finish } : r)), { revalidate: false });
-      setMessage({ ok: true, text: `${saved.display_name} now gets ${saved.amz_box_finish === 'royalmail' ? 'Royal Mail' : 'Pack box'} for their AMZ box. It applies on their next page load.` });
-    } else {
-      setMessage({ ok: false, text: res.error || 'Could not change the user' });
-    }
-    setSavingId(null);
-  }
-
   return (
     <AppShell>
       <p className="mb-4 max-w-3xl text-sm text-slate-500">
         <span className="font-medium text-slate-700">Admin</span> sees every screen.{' '}
-        <span className="font-medium text-slate-700">Not admin</span> sees only {NON_ADMIN_SCREENS.map((s) => s.label).join(', ')}.{' '}
-        <span className="font-medium text-slate-700">AMZ box</span> is the one button they get to finish their Amazon box on AMZ Shipment
-        and Goods In — the other is hidden.
+        <span className="font-medium text-slate-700">Not admin</span> sees only {NON_ADMIN_SCREENS.map((s) => s.label).join(', ')}.
       </p>
+
+      <div className="mb-4 flex max-w-3xl flex-wrap items-center gap-3 rounded-xl bg-white px-4 py-3 shadow-sm ring-1 ring-slate-200">
+        <div className="flex-1 text-sm">
+          <div className="font-medium text-slate-800">AMZ box button</div>
+          <div className="text-slate-500">The one button everyone gets to finish their Amazon box on AMZ Shipment and Goods In — the other is hidden.</div>
+        </div>
+        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5" role="group" aria-label="AMZ box button for everyone">
+          {FINISHES.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              disabled={savingFinish || amzBox.finish === null}
+              onClick={() => changeFinish(f.value)}
+              aria-pressed={amzBox.finish === f.value}
+              className={
+                'rounded-md px-3 py-1.5 text-sm font-medium transition disabled:cursor-wait ' +
+                (amzBox.finish === f.value ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700')
+              }
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+        {savingFinish && <span className="text-xs text-slate-400">Saving…</span>}
+      </div>
 
       {message && (
         <div className={'mb-4 rounded-lg px-4 py-2.5 text-sm ' + (message.ok ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200' : 'bg-red-50 text-red-800 ring-1 ring-red-200')}>
@@ -91,7 +118,6 @@ export default function UsersPage() {
                 <th className="px-4 py-2.5">Name</th>
                 <th className="px-4 py-2.5">Login</th>
                 <th className="px-4 py-2.5">Access</th>
-                <th className="px-4 py-2.5">AMZ box</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -125,25 +151,6 @@ export default function UsersPage() {
                       </div>
                     )}
                     {savingId === u.id && <span className="ml-2 text-xs text-slate-400">Saving…</span>}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5" role="group" aria-label={`AMZ box button for ${u.display_name}`}>
-                      {FINISHES.map((f) => (
-                        <button
-                          key={f.value}
-                          type="button"
-                          disabled={savingId !== null}
-                          onClick={() => changeFinish(u, f.value)}
-                          aria-pressed={u.amz_box_finish === f.value}
-                          className={
-                            'rounded-md px-3 py-1.5 text-sm font-medium transition disabled:cursor-wait ' +
-                            (u.amz_box_finish === f.value ? 'bg-white text-slate-800 shadow-sm' : 'text-slate-500 hover:text-slate-700')
-                          }
-                        >
-                          {f.label}
-                        </button>
-                      ))}
-                    </div>
                   </td>
                 </tr>
               ))}

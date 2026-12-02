@@ -31,8 +31,8 @@ ROYAL MAIL FROM HERE (owner, 2026-12-02: "goods in page - add the royal mail opt
 box, the same Royal Mail as AMZ Shipment's (src/lib/amzRoyalMail.ts, THE copy; server utils/amzRoyalMailBox.js): the Box size
 pop-up, then the box becomes its own Amazon shipment with a Click & Drop label, and both labels print on the Zebra by themselves. An unpacked box goes with the press and comes out of the stored boxes, as there. The strip then shows the run's steps,
 then the FBA id and tracking with Print labels, until closed. /amz-inbound-status is read only while there is a box or a press here.
-ONE BUTTON PER USER (owner, 2026-12-02): each login gets Pack box OR Royal Mail (Admin -> Users, app_users.amz_box_finish); the other
-is hidden. A box Royal Mail was already pressed on keeps Royal Mail, so it can be finished.
+ONE BUTTON (owner, 2026-12-02): everyone gets Pack box OR Royal Mail — one choice, set on Admin -> Users (lib/amzBoxFinish.ts, read
+fresh each time this screen opens); the other is hidden. A box Royal Mail was already pressed on keeps Royal Mail, so it can be finished.
 =======================================================================================================================================
 */
 
@@ -42,6 +42,7 @@ import SizeDialog from '@/components/AmzBoxSizeDialog';
 import { packAmzShipmentBox, getAmzInboundStatus } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { sendRoyalMailBox, printRoyalMailLabels, royalMailNote } from '@/lib/amzRoyalMail';
+import { useAmzBoxFinish } from '@/lib/amzBoxFinish';
 import { CheckCircleIcon, CubeIcon, PrinterIcon, TruckIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import AppShell from '@/components/AppShell';
 import GoodsInStation from '@/components/GoodsInStation';
@@ -72,8 +73,8 @@ function loadHidden(): boolean {
   try { return sessionStorage.getItem(HIDE_KEY) === '1'; } catch { return false; }
 }
 function YourAmzBox() {
-  const auth = useAuth();
-  const user = auth.displayName || '';
+  const user = useAuth().displayName || '';
+  const { finish } = useAmzBoxFinish();
   const box = useActiveBox(user);
   const units = activeUnits(box);
   const [hidden, setHidden] = useState(loadHidden);
@@ -102,9 +103,9 @@ function YourAmzBox() {
   const rmJob = inbound.data?.royalMail ?? null;
   const shownJob = rmDone && rmJob?.key === rmDone && rmJob.result ? { ...rmJob, result: rmJob.result } : null;
   const canRoyalMail = units > 0 && !packing && !rmBusy && rmJob?.state !== 'running';
-  // One button per user, set on Admin -> Users — as AMZ Shipment (see ROYAL MAIL FROM HERE).
-  const showPack = auth.amzBoxFinish === 'pack';
-  const showRoyalMail = auth.amzBoxFinish === 'royalmail' || box.shipKey !== null;
+  // One button, set on Admin -> Users — as AMZ Shipment (see ROYAL MAIL FROM HERE).
+  const showPack = finish === 'pack';
+  const showRoyalMail = finish === 'royalmail' || box.shipKey !== null;
   // Focus back to the scan box (GoodsInStation's only input) so the gun keeps working after the pop-up.
   const refocus = () => setTimeout(() => document.querySelector<HTMLInputElement>('input[aria-label="Scan a barcode"]')?.focus(), 0);
 

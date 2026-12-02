@@ -15,24 +15,19 @@ ADMIN vs NOT ADMIN (owner, 2026-11-20): `isAdmin` decides which screens show (li
         load, so a switch on the Users screen applies on that person's next page load without a new login. The last answer is kept in
         localStorage (written at login and by every /me) so a page doesn't wait on /me to draw. null = not known yet (AppShell shows
         Loading). Hidden on screen only — the API refuses nothing on it.
-
-AMZ BOX FINISH (owner, 2026-12-02): `amzBoxFinish` = 'pack' | 'royalmail', which AMZ box button this user gets on AMZ Shipment and Goods
-        In (the other is hidden), from the same GET /me — set on the Users screen. null = /me hasn't answered yet (neither button
-        shows for that moment); a failed /me means 'pack'. Not cached in localStorage: it only matters on those two screens.
 =======================================================================================================================================
 */
 
 import { createContext, useContext, useSyncExternalStore, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import useSWR from 'swr';
-import { login as apiLogin, getMe, getToken, setToken, clearToken, type MeData, type AmzBoxFinish } from '@/lib/api';
+import { login as apiLogin, getMe, getToken, setToken, clearToken, type MeData } from '@/lib/api';
 
 interface AuthState {
   displayName: string | null;
   ready: boolean;                       // true once we've hydrated auth from localStorage
   isAuthenticated: boolean;
   isAdmin: boolean | null;              // null = not known yet (first visit before /me answers). false = the five screens only.
-  amzBoxFinish: AmzBoxFinish | null;    // null = not known yet. Pack box or Royal Mail on the AMZ box (see the header).
   login: (username: string, password: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
 }
@@ -155,7 +150,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ready,
     isAuthenticated: !!displayName,
     isAdmin: displayName ? isAdmin : null,
-    amzBoxFinish: !displayName ? null : me.data ? me.data.amz_box_finish : me.error ? 'pack' : null,
     login,
     logout,
   };

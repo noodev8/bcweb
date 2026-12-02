@@ -35,8 +35,8 @@ ROYAL MAIL (owner, 2026-12-01: "royal mail is single boxes every time ... next t
 button will do the amz shipment and click and drop label for that current box"). Your box → its size → ONE Amazon shipment of its own,
 marked shipped here (archived, off C3-Amazon), and ONE Click & Drop label, its tracking sent to Amazon; both labels print on the Zebra by themselves (owner, 2026-12-02 — not the "Labels print on" choice). It never becomes a
 packed box, so the packed boxes and Do shipment are untouched. Rules: server utils/amzRoyalMailBox.js; the press and its labels:
-lib/amzRoyalMail.ts, shared with Goods In's Royal Mail button (owner, 2026-12-02). ONE BUTTON PER USER (owner, 2026-12-02): each login
-gets Pack box OR Royal Mail, set on Admin -> Users (app_users.amz_box_finish, via GET /me); the other is hidden on both screens. While the box carries a shipKey it
+lib/amzRoyalMail.ts, shared with Goods In's Royal Mail button (owner, 2026-12-02). ONE BUTTON (owner, 2026-12-02): everyone gets Pack
+box OR Royal Mail — one choice, set on Admin -> Users (lib/amzBoxFinish.ts); the other is hidden here and on Goods In. While the box carries a shipKey it
 may be booked already, so it can't be scanned into or packed, only finished with Royal Mail (the same key never books twice).
 UNPACK THEN ROYAL MAIL (owner, 2026-12-02: "let me unpack a box and then do royal mail"): on an unpacked Box N the refill goes with the
 press, and once Amazon has it Box N is DELETED from the stored boxes (the later ones move down one, as Delete box) — its shoes never go
@@ -152,6 +152,7 @@ import {
   activeUnits, type ActiveLine, type ActiveDims,
 } from '@/lib/amzActiveBox';
 import { sendRoyalMailBox, printRoyalMailLabels, royalMailNote } from '@/lib/amzRoyalMail';
+import { useAmzBoxFinish } from '@/lib/amzBoxFinish';
 
 type BoxLine = ActiveLine;
 type BoxDims = ActiveDims;
@@ -379,8 +380,8 @@ function Packing({ initial, autoBack, onShipped }: {
   initial: Box[]; autoBack: boolean; onShipped: (r: AmzShipResult) => Promise<void>;
 }) {
   const router = useRouter();
-  const auth = useAuth();
-  const user = auth.displayName || '';
+  const user = useAuth().displayName || '';
+  const { finish } = useAmzBoxFinish();
   // YOUR BOX — in this browser until Pack (see the header). Every change goes through src/lib/amzActiveBox.ts, which re-renders this.
   const mine = useActiveBox(user);
   const mineUnits = activeUnits(mine);
@@ -553,10 +554,10 @@ function Packing({ initial, autoBack, onShipped }: {
   const canPack = mineUnits > 0 && !working && mine.shipKey === null;
   // Royal Mail: any box of your own — an unpacked stored box too, which then comes out of the shipment (owner, 2026-12-02).
   const canRoyalMail = mineUnits > 0 && !working && rmJob?.state !== 'running';
-  // ONE BUTTON PER USER (owner, 2026-12-02 — set on Admin -> Users): Pack box or Royal Mail, the other hidden. A box Royal Mail was
-  // already pressed on keeps Royal Mail, so it can always be finished. Neither shows until /me has answered.
-  const showPack = auth.amzBoxFinish === 'pack';
-  const showRoyalMail = auth.amzBoxFinish === 'royalmail' || mine.shipKey !== null;
+  // ONE BUTTON (owner, 2026-12-02 — set on Admin -> Users, lib/amzBoxFinish.ts): Pack box or Royal Mail, the other hidden. A box Royal
+  // Mail was already pressed on keeps Royal Mail, so it can always be finished. Neither shows until the choice has been read.
+  const showPack = finish === 'pack';
+  const showRoyalMail = finish === 'royalmail' || mine.shipKey !== null;
 
   async function rereadBoxes(): Promise<boolean> {
     const res = await getAmzShipmentBoxes();
