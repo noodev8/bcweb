@@ -34,7 +34,8 @@ throw into the users active box - once they save /lock it they start a new activ
 ROYAL MAIL (owner, 2026-12-01: "royal mail is single boxes every time ... next to the pack box button add a 'royal mail' button - this
 button will do the amz shipment and click and drop label for that current box"). Your box → its size → ONE Amazon shipment of its own,
 marked shipped here (archived, off C3-Amazon), and ONE Click & Drop label, its tracking sent to Amazon; both labels print on the box label printer. It never becomes a
-packed box, so the packed boxes and Do shipment are untouched. Rules: server utils/amzRoyalMailBox.js. While the box carries a shipKey it
+packed box, so the packed boxes and Do shipment are untouched. Rules: server utils/amzRoyalMailBox.js; the press and its labels:
+lib/amzRoyalMail.ts, shared with Goods In's Royal Mail button (owner, 2026-12-02). While the box carries a shipKey it
 may be booked already, so it can't be scanned into or packed, only finished with Royal Mail (the same key never books twice).
 UNPACK THEN ROYAL MAIL (owner, 2026-12-02: "let me unpack a box and then do royal mail"): on an unpacked Box N the refill goes with the
 press, and once Amazon has it Box N is DELETED from the stored boxes (the later ones move down one, as Delete box) — its shoes never go
@@ -136,7 +137,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
   getAmzShipmentBoxes, shipAmzShipment, lookupAmzShipmentScan, packAmzShipmentBox, deleteAmzShipmentBox, markAmzShipmentBoxArrived,
   startAmzInbound, getAmzInboundStatus, getAmzInboundCarriers, confirmAmzInbound, cancelAmzInbound, getAmzInboundLabels,
-  bookAmzDpd, getAmzDpdLabel, startAmzRoyalMailBox, getAmzRoyalMailLabels,
+  bookAmzDpd, getAmzDpdLabel,
   type AmzBox, type AmzShipResult, type AmzScanHit, type AmzInboundCarriers, type AmzInboundCarrier,
 } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
@@ -147,8 +148,9 @@ import { fillAmazonBoxFile } from '@/lib/amzBoxUpload';
 import SizeDialog, { dimsComplete } from '@/components/AmzBoxSizeDialog';
 import {
   useActiveBox, addToActiveBox, takeFromActiveBox, setActiveDims, emptyActiveBox, packedActiveBox, packedFor, dismissPacked, startRefill, setRefill,
-  startShipKey, clearShipKey, shippedActiveBox, activeUnits, type ActiveLine, type ActiveDims,
+  activeUnits, type ActiveLine, type ActiveDims,
 } from '@/lib/amzActiveBox';
+import { sendRoyalMailBox, printRoyalMailLabels, royalMailNote, loadBoxPrinter, saveBoxPrinter, boxPrinterName } from '@/lib/amzRoyalMail';
 
 type BoxLine = ActiveLine;
 type BoxDims = ActiveDims;
@@ -213,16 +215,10 @@ function savePrintOn(on: boolean) {
   try { localStorage.setItem(PRINT_KEY, on ? '1' : '0'); } catch { /* not remembered */ }
 }
 
-// BOX LABEL PRINTER (owner, 2026-11-17: "let user choose a printer"). Where Do shipment's box labels print: '' = the Zebra, found by
-// name (the default, as before); BROWSER_PRINT = the browser's print; anything else = that printer by name through QZ Tray. Remembered
-// per PC like Print labels. A picked printer that's gone falls back to the browser's print, never a lost label (lib/labelPrinter.ts).
-const BOX_PRINTER_KEY = 'amzShipment.boxLabelPrinter';
-function loadBoxPrinter(): string {
-  try { return localStorage.getItem(BOX_PRINTER_KEY) || ''; } catch { return ''; }
-}
-function saveBoxPrinter(p: string) {
-  try { if (p) localStorage.setItem(BOX_PRINTER_KEY, p); else localStorage.removeItem(BOX_PRINTER_KEY); } catch { /* not remembered */ }
-}
+// BOX LABEL PRINTER (owner, 2026-11-17: "let user choose a printer"). Where Do shipment's and Royal Mail's box labels print: '' = the
+// Zebra, found by name (the default, as before); BROWSER_PRINT = the browser's print; anything else = that printer by name through QZ
+// Tray. Remembered per PC like Print labels (load/save in lib/amzRoyalMail.ts, which Goods In's Royal Mail reads too). A picked printer
+// that's gone falls back to the browser's print, never a lost label (lib/labelPrinter.ts).
 
 // BOX LABELS PDF, saved too (owner, 2026-11-17: "also download the labels as pdf in downloads just incase"). Every print (and reprint)
 // also saves the same PDF to the browser's Downloads folder, named by the FBA15 id, so a jammed or lost print can be printed from the
@@ -502,7 +498,7 @@ function Packing({ initial, autoBack, onShipped }: {
     return dpdPrinter || printers?.dpd || (await defaultDpdPrinter());
   }
   const pickBoxPrinter = (p: string) => { setBoxPrinter(p); saveBoxPrinter(p); };
-  const boxPrinterLabel = boxPrinter === BROWSER_PRINT ? 'the browser’s print' : boxPrinter || 'the Zebra';
+  const boxPrinterLabel = boxPrinterName(boxPrinter);
   // The picker: shown in the confirm box (labels print straight after Confirm) and on the booked notice (Reprint).
   const printerPicker = (
     <label className="flex items-center gap-1.5">
@@ -692,81 +688,37 @@ function Packing({ initial, autoBack, onShipped }: {
 
   // ROYAL MAIL (see the header): your box → its own Amazon shipment and Click & Drop label, on the server in the background; the shoes
   // leave your box once Amazon has it, and both labels print. Pressed again on a box that's already booked it carries on from there.
+  // The press and its labels are lib/amzRoyalMail.ts (THE copy — Goods In presses the same one).
   async function royalMail(d: BoxDims) {
     if (!canRoyalMail || !dimsComplete(d)) return;
-    setActiveDims(user, d);
     setSizeOpen(null);
     setWorking(true);
     setBoxError(null);
     setRmMsg(null);
-    const hadKey = mine.shipKey !== null;
-    const key = startShipKey(user);
-    const res = await startAmzRoyalMailBox(key, mine.lines.map((l) => ({ code: l.code, qty: l.qty })), d, mine.refill);
-    if (!res.success) {
-      // An unpacked box that changed on another screen: as Pack's STALE — stop refilling, keep the shoes, nothing booked.
-      if (res.return_code === 'STALE' && mine.refill && !hadKey) {
-        const was = mine.refill.box;
-        clearShipKey(user);
-        setRefill(user, null);
-        await rereadBoxes();
-        setWorking(false);
-        setBoxError(`Box ${was} has changed on another screen, so nothing was booked. Your box is now a new box: press Royal Mail again to send it.`);
-        return;
-      }
-      // Refused before anything started: an ordinary box again. No answer, or a box pressed before: it may be booked, so it keeps its key.
-      const refused = res.return_code !== undefined && !['NETWORK_ERROR', 'SERVER_ERROR'].includes(res.return_code);
-      if (refused && !hadKey) clearShipKey(user);
-      setBoxError(`Royal Mail: ${res.error || 'error'}${refused && !hadKey ? '' : ' Press Royal Mail again: it never books twice.'}`);
+    const r = await sendRoyalMailBox(user, d, inbound.refresh);
+    if (!r.ok) {
+      if (r.staleBox !== undefined) await rereadBoxes();
       setWorking(false);
-      await inbound.refresh();
+      setBoxError(r.error);
       return;
-    }
-    let j = (await inbound.refresh())?.royalMail ?? null;
-    for (let i = 0; i < 150 && (!j || (j.key === key && j.state === 'running')); i += 1) {
-      await new Promise((r) => setTimeout(r, 2000));
-      const now = await inbound.refresh();
-      j = now?.royalMail ?? null;
-      if (now && !j) break; // the server restarted and has lost it
     }
     setWorking(false);
-    if (!j || j.key !== key || j.state === 'running') {
-      setBoxError('Royal Mail: lost track of it. Press Royal Mail again: it never books twice.');
-      return;
-    }
-    if (j.state !== 'done' || !j.result) {
-      if (!j.placed) clearShipKey(user);
-      setBoxError(`Royal Mail: ${j.message || 'it didn’t work'}`);
-      return;
-    }
-    shippedActiveBox(user, j.lines);
     setHistory([]);
     setLastScan(null);
     setScanError(null);  // a "Royal Mail was pressed on this box" refusal is over: the next box can be scanned
     setMenuOpen(false);
-    if (j.refillBox != null) await rereadBoxes(); // an unpacked box: its stored box is gone, the later ones renumbered
-    await printRoyalMailLabels(j.result.planId);
+    if (r.job.refillBox != null) await rereadBoxes(); // an unpacked box: its stored box is gone, the later ones renumbered
+    await printLabels(r.job.result.planId);
     refocus();
   }
 
-  // A Royal Mail box's two labels → the box label printer, and a copy of each to Downloads. Amazon's first, then Royal Mail's.
-  async function printRoyalMailLabels(planId: string) {
+  async function printLabels(planId: string) {
     setRmPrinting(true);
     setRmMsg(null);
-    const res = await getAmzRoyalMailLabels(planId);
+    const msg = await printRoyalMailLabels(planId, boxPrinter, refocus);
     setRmPrinting(false);
     await inbound.refresh();
-    if (!res.success || !res.data) { setRmMsg({ error: `${res.error || 'Couldn’t get the labels'}. Press Print labels.` }); return; }
-    const { boxPdf, rmPdf, fba, labelError } = res.data;
-    if (boxPdf) saveFile(fromBase64(boxPdf), `Amazon box label ${fba}.pdf`);
-    if (rmPdf) saveFile(fromBase64(rmPdf), `Royal Mail label ${fba}.pdf`);
-    const printer = boxPrinter || undefined;
-    // The browser's print replaces its frame each time, so the second waits for the first to be taken.
-    const second = () => { if (rmPdf) setTimeout(() => printPdfBase64(rmPdf, refocus, printer), 2500); };
-    if (boxPdf) printPdfBase64(boxPdf, second, printer);
-    else second();
-    const n = (boxPdf ? 1 : 0) + (rmPdf ? 1 : 0);
-    if (labelError) setRmMsg({ error: `${labelError}. Press Print labels to try again.` });
-    else setRmMsg({ ok: `${n} labels sent to ${boxPrinterLabel}, and saved to Downloads.` });
+    setRmMsg(msg);
   }
 
   // UNPACK / EMPTY (see the header): your box becomes a refill of the stored box — with its shoes (Unpack) or none (Empty) — and Pack
@@ -1526,9 +1478,9 @@ function Packing({ initial, autoBack, onShipped }: {
                       title={mineUnits === 0 ? 'Nothing in your box yet'
                         : mine.shipKey !== null ? 'Royal Mail was pressed on this box: finish it'
                         : 'Box done — check its size, then store it and get its number'}
-                      className="flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-base font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="flex items-center gap-1.5 rounded-md bg-brand-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      <CheckCircleIcon className="h-5 w-5" />
+                      <CheckCircleIcon className="h-4 w-4" />
                       {working ? 'Packing…' : refillNo !== null ? `Pack as Box ${refillNo}` : 'Pack box'}
                     </button>
                   </>
@@ -1683,7 +1635,7 @@ function Packing({ initial, autoBack, onShipped }: {
                       {' '}<a href={rmJob.result.sellerCentral} target="_blank" rel="noreferrer" className="font-semibold underline">Open in Seller Central</a>
                       {rmJob.result.refillWarning && <span className="block font-semibold text-red-700">{rmJob.result.refillWarning}</span>}
                     </span>
-                    <button type="button" disabled={rmPrinting} onClick={() => rmJob.result && printRoyalMailLabels(rmJob.result.planId)}
+                    <button type="button" disabled={rmPrinting} onClick={() => rmJob.result && printLabels(rmJob.result.planId)}
                       className="flex items-center gap-1.5 rounded border border-emerald-300 bg-white px-2.5 py-1 font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40">
                       <PrinterIcon className="h-4 w-4" />{rmPrinting ? 'Getting labels…' : 'Print labels'}
                     </button>
@@ -1706,9 +1658,7 @@ function Packing({ initial, autoBack, onShipped }: {
               initial={mine.dims}
               packLabel={sizeOpen === 'royalmail' ? 'Send by Royal Mail' : refillNo !== null ? `Pack as Box ${refillNo}` : 'Pack box'}
               canPack={sizeOpen === 'royalmail' ? canRoyalMail : canPack}
-              note={sizeOpen === 'royalmail'
-                ? `Books this box with Amazon as its own shipment, makes its Royal Mail label (up to 20 kg), sends Amazon the tracking and marks it shipped here.${refillNo !== null ? ` Box ${refillNo} comes out of the shipment, the boxes after it move down one.` : ''} It can’t be undone here.`
-                : undefined}
+              note={sizeOpen === 'royalmail' ? royalMailNote(refillNo) : undefined}
               onPack={(d) => void (sizeOpen === 'royalmail' ? royalMail(d) : pack(d))}
               onClose={() => { setSizeOpen(null); refocus(); }}
             />

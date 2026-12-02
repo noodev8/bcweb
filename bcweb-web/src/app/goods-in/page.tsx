@@ -26,14 +26,22 @@ Pack box opens the same Box size pop-up as AMZ Shipment (components/AmzBoxSizeDi
 the same box from src/lib/amzActiveBox.ts — a refill (an unpacked box) packs back under its own number, a stale refill is dropped with
 the shoes kept, exactly as there. Then the green "that's Box n" strip. Looking at, editing, deleting and shipping boxes stay on AMZ
 Shipment.
+
+ROYAL MAIL FROM HERE (owner, 2026-12-02: "goods in page - add the royal mail option for amz boxes next to the pack box"). Beside Pack
+box, the same Royal Mail as AMZ Shipment's (src/lib/amzRoyalMail.ts, THE copy; server utils/amzRoyalMailBox.js): the Box size
+pop-up, then the box becomes its own Amazon shipment with a Click & Drop label, and both labels print on the box label printer picked
+on AMZ Shipment. An unpacked box goes with the press and comes out of the stored boxes, as there. The strip then shows the run's steps,
+then the FBA id and tracking with Print labels, until closed. /amz-inbound-status is read only while there is a box or a press here.
 =======================================================================================================================================
 */
 
 import Link from 'next/link';
 import { useState } from 'react';
 import SizeDialog from '@/components/AmzBoxSizeDialog';
-import { packAmzShipmentBox } from '@/lib/api';
-import { CheckCircleIcon, CubeIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { packAmzShipmentBox, getAmzInboundStatus } from '@/lib/api';
+import { useApiQuery } from '@/lib/useApiQuery';
+import { sendRoyalMailBox, printRoyalMailLabels, royalMailNote, loadBoxPrinter } from '@/lib/amzRoyalMail';
+import { CheckCircleIcon, CubeIcon, PrinterIcon, TruckIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import AppShell from '@/components/AppShell';
 import GoodsInStation from '@/components/GoodsInStation';
 import { useAuth } from '@/contexts/AuthContext';
@@ -77,9 +85,21 @@ function YourAmzBox() {
     setHidden(true);
     try { sessionStorage.setItem(HIDE_KEY, '1'); } catch { /* not remembered */ }
   }
-  const [sizeOpen, setSizeOpen] = useState(false);
+  const [sizeOpen, setSizeOpen] = useState<'pack' | 'royalmail' | null>(null);
   const [packing, setPacking] = useState(false);
   const [packError, setPackError] = useState<string | null>(null);
+  // ROYAL MAIL (see the header): the server's run — read only while there's a box or a press to follow, polled while it goes; the
+  // press in flight; the finished box shown (its key) and its labels.
+  const [rmBusy, setRmBusy] = useState(false);
+  const [rmDone, setRmDone] = useState<string | null>(null);
+  const [rmPrinting, setRmPrinting] = useState(false);
+  const [rmMsg, setRmMsg] = useState<{ ok?: string; error?: string } | null>(null);
+  const inbound = useApiQuery(units > 0 || rmBusy || rmDone ? ['amz-inbound-status'] : null, getAmzInboundStatus, {
+    refreshInterval: (d) => (d?.royalMail?.state === 'running' ? 2000 : 0),
+  });
+  const rmJob = inbound.data?.royalMail ?? null;
+  const shownJob = rmDone && rmJob?.key === rmDone && rmJob.result ? { ...rmJob, result: rmJob.result } : null;
+  const canRoyalMail = units > 0 && !packing && !rmBusy && rmJob?.state !== 'running';
   // Focus back to the scan box (GoodsInStation's only input) so the gun keeps working after the pop-up.
   const refocus = () => setTimeout(() => document.querySelector<HTMLInputElement>('input[aria-label="Scan a barcode"]')?.focus(), 0);
 
@@ -87,9 +107,9 @@ function YourAmzBox() {
   // pop-up was open is in the box too.
   async function pack(d: ActiveDims) {
     const now = readActiveBox(user);
-    if (packing || activeUnits(now) === 0 || now.shipKey !== null) return;
+    if (packing || rmBusy || activeUnits(now) === 0 || now.shipKey !== null) return;
     setActiveDims(user, d);
-    setSizeOpen(false);
+    setSizeOpen(null);
     setPacking(true);
     setPackError(null);
     const res = await packAmzShipmentBox(now.lines.map((l) => ({ code: l.code, qty: l.qty })), d, now.refill);
@@ -107,8 +127,62 @@ function YourAmzBox() {
     packedActiveBox(user, res.data.box, '/goods-in');
     refocus();
   }
+
+  // ROYAL MAIL (see the header) — lib/amzRoyalMail.ts does the press; here only this screen's state. The labels print straight after.
+  async function royalMail(d: ActiveDims) {
+    if (!canRoyalMail) return;
+    setSizeOpen(null);
+    setRmBusy(true);
+    setPackError(null);
+    setRmMsg(null);
+    setRmDone(null);
+    const r = await sendRoyalMailBox(user, d, inbound.refresh);
+    setRmBusy(false);
+    if (!r.ok) { setPackError(r.error); refocus(); return; }
+    setRmDone(r.job.key);
+    await printLabels(r.job.result.planId);
+    refocus();
+  }
+
+  async function printLabels(planId: string) {
+    setRmPrinting(true);
+    setRmMsg(null);
+    const msg = await printRoyalMailLabels(planId, loadBoxPrinter(), refocus);
+    setRmPrinting(false);
+    setRmMsg(msg);
+  }
+
   return (
     <>
+      {rmBusy && rmJob?.state === 'running' && (
+        <div role="status" className="mb-3 rounded-lg border border-slate-300 bg-slate-50 px-4 py-3 text-base text-slate-700">
+          Royal Mail box, {rmJob.units} units: {rmJob.step}…
+        </div>
+      )}
+      {shownJob && (
+        <div role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border-2 border-emerald-300 bg-emerald-50 px-4 py-3 text-base text-emerald-900">
+          <TruckIcon className="h-6 w-6 shrink-0" />
+          <span className="flex-1">
+            <span className="font-bold">Sent by Royal Mail: {shownJob.result.fba}{shownJob.result.warehouse ? ` to ${shownJob.result.warehouse}` : ''}</span>, {shownJob.result.units} units.
+            {shownJob.result.trackingNumber && <> Tracking <span className="select-all font-mono font-semibold">{shownJob.result.trackingNumber}</span>{shownJob.result.trackingSent ? ', sent to Amazon.' : ': NOT on Amazon yet.'}</>}
+            {shownJob.result.removedBox != null && <> Box {shownJob.result.removedBox} taken out of the shipment.</>}
+            {' '}<a href={shownJob.result.sellerCentral} target="_blank" rel="noreferrer" className="font-semibold underline">Open in Seller Central</a>
+            {shownJob.result.refillWarning && <span className="block font-semibold text-red-700">{shownJob.result.refillWarning}</span>}
+          </span>
+          <button type="button" disabled={rmPrinting} onClick={() => void printLabels(shownJob.result.planId)}
+            className="flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-300 bg-white px-3 py-1 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40">
+            <PrinterIcon className="h-4 w-4" />{rmPrinting ? 'Getting labels…' : 'Print labels'}
+          </button>
+          <button type="button" onClick={() => { setRmDone(null); setRmMsg(null); refocus(); }} aria-label="Close"
+            className="shrink-0 rounded-md p-1 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-900">
+            <XMarkIcon className="h-5 w-5" />
+          </button>
+          {rmMsg?.ok && <div className="w-full text-sm">{rmMsg.ok}</div>}
+          {(rmMsg?.error || (shownJob.result.labelError && !rmPrinting)) && (
+            <div className="w-full text-sm font-semibold text-red-700">{rmMsg?.error || shownJob.result.labelError}</div>
+          )}
+        </div>
+      )}
       {box.lastPacked !== null && (
         <div role="status" className="mb-3 flex items-center gap-3 rounded-lg border-2 border-emerald-300 bg-emerald-50 px-4 py-3 text-lg text-emerald-900">
           <CheckCircleIcon className="h-6 w-6 shrink-0" />
@@ -124,10 +198,16 @@ function YourAmzBox() {
           <CubeIcon className="h-5 w-5 shrink-0 text-slate-500" />
           <span className="flex-1"><span className="font-semibold">Your AMZ box: {units} {units === 1 ? 'shoe' : 'shoes'}</span>, not packed yet.</span>
           {packError && <span className="text-sm font-medium text-red-700">{packError}</span>}
-          <button type="button" onClick={() => { setPackError(null); setSizeOpen(true); }} disabled={packing || box.shipKey !== null}
-            title={box.shipKey !== null ? 'Royal Mail was pressed on this box: finish it on AMZ Shipment' : undefined}
-            className="flex shrink-0 items-center gap-1.5 rounded-md bg-brand-600 px-3 py-1 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-40">
-            <CheckCircleIcon className="h-4 w-4" />{packing ? 'Packing…' : box.refill ? `Pack as Box ${box.refill.box}` : 'Pack box'}
+          <button type="button" onClick={() => { setPackError(null); setSizeOpen('royalmail'); }} disabled={!canRoyalMail}
+            title={box.refill ? `Send Box ${box.refill.box} by Royal Mail instead: its own Amazon shipment and Click & Drop label, and Box ${box.refill.box} comes out of the shipment (the boxes after it move down one)`
+              : 'Send this one box by Royal Mail: its own Amazon shipment and its own Click & Drop label'}
+            className="flex shrink-0 items-center gap-1.5 rounded-md border border-red-300 bg-white px-3 py-1 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40">
+            <TruckIcon className="h-4 w-4" />{rmBusy || rmJob?.state === 'running' ? 'Royal Mail…' : box.shipKey !== null ? 'Finish Royal Mail' : 'Royal Mail'}
+          </button>
+          <button type="button" onClick={() => { setPackError(null); setSizeOpen('pack'); }} disabled={packing || rmBusy || box.shipKey !== null}
+            title={box.shipKey !== null ? 'Royal Mail was pressed on this box: finish it (Royal Mail)' : undefined}
+            className="flex shrink-0 items-center gap-1 rounded-md bg-brand-600 px-2 py-0.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-40">
+            <CheckCircleIcon className="h-3.5 w-3.5" />{packing ? 'Packing…' : box.refill ? `Pack as Box ${box.refill.box}` : 'Pack box'}
           </button>
           <button type="button" onClick={hide} aria-label="Close" title="Hide this until the box is packed"
             className="shrink-0 rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800">
@@ -138,10 +218,11 @@ function YourAmzBox() {
       {sizeOpen && units > 0 && (
         <SizeDialog
           initial={box.dims}
-          packLabel={box.refill ? `Pack as Box ${box.refill.box}` : 'Pack box'}
-          canPack={!packing}
-          onPack={(d) => void pack(d)}
-          onClose={() => { setSizeOpen(false); refocus(); }}
+          packLabel={sizeOpen === 'royalmail' ? 'Send by Royal Mail' : box.refill ? `Pack as Box ${box.refill.box}` : 'Pack box'}
+          canPack={sizeOpen === 'royalmail' ? canRoyalMail : !packing}
+          note={sizeOpen === 'royalmail' ? royalMailNote(box.refill?.box ?? null) : undefined}
+          onPack={(d) => void (sizeOpen === 'royalmail' ? royalMail(d) : pack(d))}
+          onClose={() => { setSizeOpen(null); refocus(); }}
         />
       )}
     </>
