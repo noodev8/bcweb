@@ -29,8 +29,7 @@ Shipment.
 
 ROYAL MAIL FROM HERE (owner, 2026-12-02: "goods in page - add the royal mail option for amz boxes next to the pack box"). Beside Pack
 box, the same Royal Mail as AMZ Shipment's (src/lib/amzRoyalMail.ts, THE copy; server utils/amzRoyalMailBox.js): the Box size
-pop-up, then the box becomes its own Amazon shipment with a Click & Drop label, and both labels print on the box label printer picked
-on AMZ Shipment. An unpacked box goes with the press and comes out of the stored boxes, as there. The strip then shows the run's steps,
+pop-up, then the box becomes its own Amazon shipment with a Click & Drop label, and both labels print on the Zebra by themselves. An unpacked box goes with the press and comes out of the stored boxes, as there. The strip then shows the run's steps,
 then the FBA id and tracking with Print labels, until closed. /amz-inbound-status is read only while there is a box or a press here.
 =======================================================================================================================================
 */
@@ -40,7 +39,7 @@ import { useState } from 'react';
 import SizeDialog from '@/components/AmzBoxSizeDialog';
 import { packAmzShipmentBox, getAmzInboundStatus } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
-import { sendRoyalMailBox, printRoyalMailLabels, royalMailNote, loadBoxPrinter } from '@/lib/amzRoyalMail';
+import { sendRoyalMailBox, printRoyalMailLabels, royalMailNote } from '@/lib/amzRoyalMail';
 import { CheckCircleIcon, CubeIcon, PrinterIcon, TruckIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import AppShell from '@/components/AppShell';
 import GoodsInStation from '@/components/GoodsInStation';
@@ -147,7 +146,7 @@ function YourAmzBox() {
   async function printLabels(planId: string) {
     setRmPrinting(true);
     setRmMsg(null);
-    const msg = await printRoyalMailLabels(planId, loadBoxPrinter(), refocus);
+    const msg = await printRoyalMailLabels(planId, refocus);
     setRmPrinting(false);
     setRmMsg(msg);
   }

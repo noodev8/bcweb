@@ -33,7 +33,7 @@ throw into the users active box - once they save /lock it they start a new activ
 
 ROYAL MAIL (owner, 2026-12-01: "royal mail is single boxes every time ... next to the pack box button add a 'royal mail' button - this
 button will do the amz shipment and click and drop label for that current box"). Your box → its size → ONE Amazon shipment of its own,
-marked shipped here (archived, off C3-Amazon), and ONE Click & Drop label, its tracking sent to Amazon; both labels print on the box label printer. It never becomes a
+marked shipped here (archived, off C3-Amazon), and ONE Click & Drop label, its tracking sent to Amazon; both labels print on the Zebra by themselves (owner, 2026-12-02 — not the "Labels print on" choice). It never becomes a
 packed box, so the packed boxes and Do shipment are untouched. Rules: server utils/amzRoyalMailBox.js; the press and its labels:
 lib/amzRoyalMail.ts, shared with Goods In's Royal Mail button (owner, 2026-12-02). While the box carries a shipKey it
 may be booked already, so it can't be scanned into or packed, only finished with Royal Mail (the same key never books twice).
@@ -150,7 +150,7 @@ import {
   useActiveBox, addToActiveBox, takeFromActiveBox, setActiveDims, emptyActiveBox, packedActiveBox, packedFor, dismissPacked, startRefill, setRefill,
   activeUnits, type ActiveLine, type ActiveDims,
 } from '@/lib/amzActiveBox';
-import { sendRoyalMailBox, printRoyalMailLabels, royalMailNote, loadBoxPrinter, saveBoxPrinter, boxPrinterName } from '@/lib/amzRoyalMail';
+import { sendRoyalMailBox, printRoyalMailLabels, royalMailNote } from '@/lib/amzRoyalMail';
 
 type BoxLine = ActiveLine;
 type BoxDims = ActiveDims;
@@ -215,10 +215,17 @@ function savePrintOn(on: boolean) {
   try { localStorage.setItem(PRINT_KEY, on ? '1' : '0'); } catch { /* not remembered */ }
 }
 
-// BOX LABEL PRINTER (owner, 2026-11-17: "let user choose a printer"). Where Do shipment's and Royal Mail's box labels print: '' = the
-// Zebra, found by name (the default, as before); BROWSER_PRINT = the browser's print; anything else = that printer by name through QZ
-// Tray. Remembered per PC like Print labels (load/save in lib/amzRoyalMail.ts, which Goods In's Royal Mail reads too). A picked printer
-// that's gone falls back to the browser's print, never a lost label (lib/labelPrinter.ts).
+// BOX LABEL PRINTER (owner, 2026-11-17: "let user choose a printer"). Where Do shipment's box labels print: '' = the Zebra, found by
+// name (the default, as before); BROWSER_PRINT = the browser's print; anything else = that printer by name through QZ Tray. Remembered
+// per PC like Print labels. A picked printer that's gone falls back to the browser's print, never a lost label (lib/labelPrinter.ts).
+// Royal Mail's labels don't use it: always the Zebra (lib/amzRoyalMail.ts, owner 2026-12-02).
+const BOX_PRINTER_KEY = 'amzShipment.boxLabelPrinter';
+function loadBoxPrinter(): string {
+  try { return localStorage.getItem(BOX_PRINTER_KEY) || ''; } catch { return ''; }
+}
+function saveBoxPrinter(p: string) {
+  try { if (p) localStorage.setItem(BOX_PRINTER_KEY, p); else localStorage.removeItem(BOX_PRINTER_KEY); } catch { /* not remembered */ }
+}
 
 // BOX LABELS PDF, saved too (owner, 2026-11-17: "also download the labels as pdf in downloads just incase"). Every print (and reprint)
 // also saves the same PDF to the browser's Downloads folder, named by the FBA15 id, so a jammed or lost print can be printed from the
@@ -498,7 +505,7 @@ function Packing({ initial, autoBack, onShipped }: {
     return dpdPrinter || printers?.dpd || (await defaultDpdPrinter());
   }
   const pickBoxPrinter = (p: string) => { setBoxPrinter(p); saveBoxPrinter(p); };
-  const boxPrinterLabel = boxPrinterName(boxPrinter);
+  const boxPrinterLabel = boxPrinter === BROWSER_PRINT ? 'the browser’s print' : boxPrinter || 'the Zebra';
   // The picker: shown in the confirm box (labels print straight after Confirm) and on the booked notice (Reprint).
   const printerPicker = (
     <label className="flex items-center gap-1.5">
@@ -715,7 +722,7 @@ function Packing({ initial, autoBack, onShipped }: {
   async function printLabels(planId: string) {
     setRmPrinting(true);
     setRmMsg(null);
-    const msg = await printRoyalMailLabels(planId, boxPrinter, refocus);
+    const msg = await printRoyalMailLabels(planId, refocus);
     setRmPrinting(false);
     await inbound.refresh();
     setRmMsg(msg);
@@ -1649,7 +1656,6 @@ function Packing({ initial, autoBack, onShipped }: {
               {(rmMsg?.error || (rmJob.result?.labelError && !rmPrinting)) && (
                 <div className="w-full font-semibold text-red-700">{rmMsg?.error || rmJob.result?.labelError}</div>
               )}
-              {rmJob.state !== 'running' && rmJob.result && <div className="w-full">{printerPicker}</div>}
             </div>
           )}
 
