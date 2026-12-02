@@ -14,8 +14,9 @@ Purpose: The breakdown behind the Winners screen's revenue figure. Owner, 2026-1
               `sales` is short a year back.
            1a. MONTH BY MONTH (owner, 2026-10-26: "a drill down from the profit card") — clicking Profit opens a small table of the last
               12 complete months under the tiles: revenue, channels leave, overheads, profit. Same sums as the tiles (channelList()
-              below), fetched only when opened. A month whose P&L isn't imported shows its revenue and no profit. The first row is
-              the month a year before the latest (greyed, "not in total" — owner: "So I can compare Sep 26 with Sep 25").
+              below), fetched only when opened. A month whose P&L isn't imported shows its revenue and no profit. A "Year before"
+              column gives the same month's profit a year earlier, not in the total (owner, 2026-12-02: "the year before profit
+              per month ... Just to compare" — replaced the one greyed comparison row).
            1b. KEY STATS (owner, 2026-10-15: "Revenue divided by wages. And anything else perhaps? Just stats") — a row of small
               ratios, each with the year before. See keyStats() for each one's basis.
            2. A CARD PER CHANNEL — big revenue + big Left, a "where every £ goes" bar, then the running list This year | Year before.
@@ -213,12 +214,18 @@ function Months() {
   if (q.isLoading) return <p className="text-sm text-slate-400">Loading months…</p>;
   if (q.error) return <div className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{q.error.message}</div>;
   if (!q.data) return null;
-  const rows = q.data.map((m) => monthSum(m));
-  // The total is the 12 months only — the comparison month (a year before the latest) is shown, not counted.
-  const done = rows.filter((r) => r.profit !== null && !r.yearBefore);
+  const all = q.data.map((m) => monthSum(m));
+  // The year before's months sit beside the same month this year (owner, 2026-12-02: "the year before profit per month ... Just to
+  // compare"), keyed by the month they compare with. They are never in this year's total.
+  const prevOf = new Map(all.filter((r) => r.yearBefore).map((r) => [`${Number(r.month.slice(0, 4)) + 1}${r.month.slice(4)}`, r]));
+  const rows = all.filter((r) => !r.yearBefore).map((r) => ({ ...r, prev: prevOf.get(r.month)?.profit ?? null }));
+  const done = rows.filter((r) => r.profit !== null);
   const total = (k: 'revenue' | 'left' | 'oh') => done.reduce((a, r) => a + (r[k] ?? 0), 0);
   const tProfit = total('left') - total('oh');
+  // The year before's total only when every month has one — a part-year sum would read as the whole year.
+  const tPrev = rows.every((r) => r.prev !== null) ? rows.reduce((a, r) => a + (r.prev ?? 0), 0) : null;
   const cell = (v: number | null) => (v === null ? '–' : gbp(v));
+  const prevCell = (v: number | null) => (v === null ? '–' : <span className={v < 0 ? 'text-red-700' : ''}>{gbp(v)}</span>);
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
       <h2 className="text-lg font-semibold text-slate-900">Profit by month</h2>
@@ -231,19 +238,18 @@ function Months() {
               <th className="px-3 py-2 text-right font-medium">Channels leave</th>
               <th className="px-3 py-2 text-right font-medium">Overheads</th>
               <th className="py-2 pl-3 text-right font-medium">Profit</th>
+              <th className="py-2 pl-6 text-right font-medium">Year before</th>
             </tr>
           </thead>
           <tbody className="tabular-nums">
             {rows.map((r) => (
-              <tr key={r.month} className={`border-b border-slate-100 ${r.yearBefore ? 'bg-slate-50 text-slate-400' : 'text-slate-700'}`}>
-                <td className="py-2 pr-4">
-                  {monthLabel(r.month)}
-                  {r.yearBefore && <span className="ml-2 text-xs">not in total</span>}
-                </td>
+              <tr key={r.month} className="border-b border-slate-100 text-slate-700">
+                <td className="py-2 pr-4">{monthLabel(r.month)}</td>
                 <td className="px-3 py-2 text-right">{gbp(r.revenue)}</td>
                 <td className="px-3 py-2 text-right">{cell(r.left)}</td>
                 <td className="px-3 py-2 text-right">{r.oh === null ? '–' : gbp(-r.oh)}</td>
                 <td className="py-2 pl-3 text-right"><ProfitCell v={r.profit} revenue={r.revenue} /></td>
+                <td className="py-2 pl-6 text-right text-slate-500">{prevCell(r.prev)}</td>
               </tr>
             ))}
             <tr className="border-t-2 border-slate-300 font-semibold text-slate-900">
@@ -252,6 +258,7 @@ function Months() {
               <td className="px-3 py-2 text-right">{gbp(total('left'))}</td>
               <td className="px-3 py-2 text-right">{gbp(-total('oh'))}</td>
               <td className="py-2 pl-3 text-right"><ProfitCell v={tProfit} revenue={total('revenue')} /></td>
+              <td className="py-2 pl-6 text-right text-slate-500">{prevCell(tPrev)}</td>
             </tr>
           </tbody>
         </table>

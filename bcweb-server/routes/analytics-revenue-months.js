@@ -13,9 +13,10 @@ Purpose: Reports -> Revenue & profit, MONTH BY MONTH — the table that opens fr
          channelList(), so each month is returned SHAPED LIKE that route's response with the month in `cur` and nothing in `prev`
          (prev figures 0 / null). One rule for "what a channel leaves", whichever table shows it.
 
-         PLUS ONE COMPARISON MONTH (owner, 2026-10-26: "last months figure but not calculated in the total. So I can compare Sep 26
-         with Sep 25"): the month a year before the latest — the one that has just dropped out of the 12 — comes first, flagged
-         `year_before: true`, and the page leaves it out of the total. Next month it is Oct 25, against Oct 26.
+         PLUS THE YEAR BEFORE, MONTH BY MONTH (owner, 2026-12-02: "Can we have the year before profit per month at all? Just to
+         compare?" — replaces the single comparison month of 2026-10-26, "So I can compare Sep 26 with Sep 25"): the 12 months before
+         the page's 12 come first, flagged `year_before: true`. The page shows each one's profit beside the same month this year and
+         leaves them out of this year's total. The year before is costed at THIS year's ratio for deleted Amazon / CM3 styles (below).
 
          The window already stops at the P&L's last month, so every month has its P&L. `has_pl: false` is a guard for a month with a
          gap in the imports — the page then shows its revenue but no profit, rather than a profit with no overheads taken off.
@@ -27,8 +28,8 @@ Request Payload: none (GET)
 Success Response:
 {
   "return_code": "SUCCESS",
-  "months": [                                          // oldest first: the comparison month, then the 12
-    { "month": "2025-09", "year_before": true, ... },   // a year before the latest month — NOT in the total
+  "months": [                                          // oldest first: the 12 of the year before, then the page's 12
+    { "month": "2024-10", "year_before": true, ... },   // the year before (x12) — NOT in the total
     { "month": "2025-10", "from": "2025-10-01", "to": "2025-10-31", "year_before": false, "has_pl": true,
       "channels": [ { "channel": "SHP", "revenue": 18233.10, "sold": ..., "returns": ..., "units": ..., "cogs": ..., ...,
                       "prev_revenue": 0, ... } ],   // as analytics-revenue's channels, this month in the plain fields
@@ -60,14 +61,14 @@ router.use(verifyToken);
 // The `prev` side of a month: nothing. A fee line keeps its shape so the page's sums read it as £0.
 const EMPTY_FEE = { amount: null, real: 0, est: null, rate: null, real_days: null };
 
-// The page's 12 months plus the month a year before the latest — the comparison row, kept out of the total.
-const WIN = monthsSql(13);
+// The page's 12 months plus the 12 before them — the year before, kept out of the total.
+const WIN = monthsSql(24);
 
 router.get('/', async (req, res) => {
   try {
     const win = (await query(`SELECT w, f::text AS f, t::text AS t FROM (${WIN}) m ORDER BY w`)).rows;
     const keys = win.map((m) => m.w);
-    const yearBefore = keys[0];   // the oldest of the 13
+    const yearBefore = new Set(keys.slice(0, 12));   // the oldest 12 of the 24
 
     const [byChannel, shp, overheads, sellerFees] = await Promise.all([
       // Revenue, returns, pairs and cost of goods per month per channel — analytics-revenue's sums, by calendar month.
@@ -98,10 +99,10 @@ router.get('/', async (req, res) => {
     const r2 = (x) => Math.round(x * 100) / 100;
     // Deleted Amazon / CM3 styles are costed at the channel's cost ratio over the WHOLE 12 months, as the page's tiles are — a ratio
     // per month would fill a slightly different total (£51 on 26 Oct 2026), and the months must add up to the tiles exactly.
-    // fillCogs(…, no_cost = 1) is that ratio per £ of uncosted revenue. The comparison month isn't one of the 12, so it doesn't feed
-    // the ratio; it is costed at it (near enough for a comparison).
+    // fillCogs(…, no_cost = 1) is that ratio per £ of uncosted revenue. The year before's months aren't among the 12, so they don't
+    // feed the ratio; they are costed at it (near enough for a comparison).
     const year = {};
-    for (const c of byChannel.rows.filter((r) => r.w !== yearBefore)) {
+    for (const c of byChannel.rows.filter((r) => !yearBefore.has(r.w))) {
       const y = (year[c.channel] ||= { cogs: 0, revenue: 0, no_cost: 0 });
       y.cogs += c.cogs; y.revenue += c.revenue; y.no_cost += c.no_cost;
     }
@@ -119,7 +120,7 @@ router.get('/', async (req, res) => {
       const oh = overheads.map((l) => line(l));
       return {
         month: w, from: f, to: t,
-        year_before: w === yearBefore,   // the comparison row: shown, NOT in the total
+        year_before: yearBefore.has(w),   // the year before: shown beside its month, NOT in the total
         // Overheads are the P&L's 'ALL' lines; none for the month = its P&L isn't imported, so no profit can be given.
         has_pl: oh.some((l) => l.cur !== null),
         channels,

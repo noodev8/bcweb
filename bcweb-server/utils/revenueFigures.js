@@ -41,8 +41,8 @@ const WINDOWS_SQL = `
   UNION ALL
   SELECT 'prev', (${LAST_MONTH_SQL} - INTERVAL '23 months')::date, (${LAST_MONTH_SQL} - INTERVAL '11 months' - INTERVAL '1 day')::date`;
 
-// The last `n` months to END, one window each. 12 = the page's months; 13 adds the month a year before the latest (the month table's
-// comparison row — owner, 2026-10-26: "compare Sep 26 with Sep 25 ... not included in total though").
+// The last `n` months to END, one window each. 12 = the page's months; 24 adds the year before (the month table's "Year before"
+// column — owner, 2026-12-02: "the year before profit per month ... Just to compare").
 const monthsSql = (n) => `
   SELECT to_char(m, 'YYYY-MM') AS w, m::date AS f, (m + INTERVAL '1 month' - INTERVAL '1 day')::date AS t
   FROM generate_series(${LAST_MONTH_SQL} - INTERVAL '${Number(n) - 1} months', ${LAST_MONTH_SQL}, INTERVAL '1 month') m`;
