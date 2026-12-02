@@ -11,7 +11,9 @@ Purpose: JWT authentication middleware for all protected routes (every pricing r
     validly-signed token, and read the name from app_users.
   - Only active users pass (active = true). A deactivated user's existing tokens stop working immediately.
   - is_admin rides along (owner, 2026-11-20) so /me and the Users screen can read it. It HIDES screens in the web app only — no route
-    is refused on it here (owner: "don't need to worry about server"); the only route that checks it is /user-set-admin.
+    is refused on it here (owner: "don't need to worry about server"); the only routes that check it are the Users screen's writes.
+  - amz_box_finish rides along too (owner, 2026-12-02): 'pack' | 'royalmail', which AMZ box button the user gets (routes/me.js).
+    Hidden on screen only, like is_admin.
 
 Note on filename: API-RULES originally mentioned middleware/auth.js, but this project standardised on middleware/verifyToken.js
 (now reflected in both API-RULES and CLAUDE.md). We follow that filename; the exported function is `verifyToken`, honouring
@@ -35,7 +37,7 @@ function extractBearer(req) {
   return null;
 }
 
-// Verify + resolve the user. Returns { id, display_name, is_admin } on success, or null on any failure (bad/expired token, unknown/inactive user).
+// Verify + resolve the user. Returns { id, display_name, is_admin, amz_box_finish } on success, or null on any failure (bad/expired token, unknown/inactive user).
 async function resolveUser(token) {
   let payload;
   try {
@@ -47,12 +49,15 @@ async function resolveUser(token) {
 
   // Token is valid — now fetch the CURRENT user record. The token is intentionally thin; the DB is the source of truth (API-RULES).
   const result = await query(
-    'SELECT id, display_name, is_admin FROM app_users WHERE id = $1 AND active = true',
+    'SELECT id, display_name, is_admin, amz_box_finish FROM app_users WHERE id = $1 AND active = true',
     [payload.id]
   );
   if (result.rows.length === 0) return null; // user deleted or deactivated since the token was issued
   const u = result.rows[0];
-  return { id: u.id, display_name: u.display_name, is_admin: u.is_admin === true };
+  return {
+    id: u.id, display_name: u.display_name, is_admin: u.is_admin === true,
+    amz_box_finish: u.amz_box_finish === 'royalmail' ? 'royalmail' : 'pack',
+  };
 }
 
 // Required auth: block the request unless a valid token resolves to an active user.
@@ -66,7 +71,7 @@ async function verifyToken(req, res, next) {
     if (!user) {
       return res.json({ return_code: 'UNAUTHORIZED', message: 'Invalid or expired session' });
     }
-    req.user = user; // { id, display_name, is_admin } — display_name is used by write routes for changed_by
+    req.user = user; // { id, display_name, is_admin, amz_box_finish } — display_name is used by write routes for changed_by
     return next();
   } catch (err) {
     logger.error('[verifyToken] error:', err.message);

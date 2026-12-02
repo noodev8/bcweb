@@ -333,14 +333,24 @@ export function login(username: string, password: string) {
 }
 
 // --- Users (owner, 2026-11-20): admin sees every screen, not admin only the five in lib/userAccess.ts (hidden on screen only) ------
-export interface MeData { id: number; display_name: string; is_admin: boolean; }
-export interface AppUserRow { id: number; display_name: string; username: string; is_admin: boolean; is_you: boolean; }
+// AMZ box finish (owner, 2026-12-02): which of Pack box / Royal Mail the user gets on AMZ Shipment and Goods In; the other is hidden.
+export type AmzBoxFinish = 'pack' | 'royalmail';
+const toFinish = (v: unknown): AmzBoxFinish => (v === 'royalmail' ? 'royalmail' : 'pack');
+export interface MeData { id: number; display_name: string; is_admin: boolean; amz_box_finish: AmzBoxFinish; }
+export interface AppUserRow { id: number; display_name: string; username: string; is_admin: boolean; is_you: boolean; amz_box_finish: AmzBoxFinish; }
 
 // Who is signed in (server routes/me.js) — AuthContext reads it each page load so a switch on the Users screen applies without a login.
 export function getMe() {
   return request<MeData>(
     { url: '/me', method: 'GET' },
-    (b) => ({ id: Number(b.id), display_name: String(b.display_name ?? ''), is_admin: b.is_admin === true })
+    (b) => ({ id: Number(b.id), display_name: String(b.display_name ?? ''), is_admin: b.is_admin === true, amz_box_finish: toFinish(b.amz_box_finish) })
+  );
+}
+// One login's AMZ box button (routes/user-set-amz-box.js — WRITES app_users.amz_box_finish + bclog). Admins only; your own row too.
+export function setUserAmzBox(userId: number, finish: AmzBoxFinish) {
+  return request<{ id: number; display_name: string; amz_box_finish: AmzBoxFinish }>(
+    { url: '/user-set-amz-box', method: 'POST', data: { user_id: userId, amz_box_finish: finish } },
+    (b) => ({ id: Number(b.id), display_name: String(b.display_name ?? ''), amz_box_finish: toFinish(b.amz_box_finish) })
   );
 }
 // Every active login + is_admin (routes/users-list.js — admins only, NOT_ADMIN otherwise).

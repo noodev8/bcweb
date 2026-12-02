@@ -95,6 +95,7 @@ app.use('/screen-view', require('./routes/screen-view'));
 app.use('/me', require('./routes/me'));                         // GET: the signed-in user's name + is_admin   READ ONLY
 app.use('/users-list', require('./routes/users-list'));         // GET: every active user + is_admin (admins only)   READ ONLY
 app.use('/user-set-admin', require('./routes/user-set-admin')); // POST: WRITES app_users.is_admin (admins only) + bclog
+app.use('/user-set-amz-box', require('./routes/user-set-amz-box')); // POST: WRITES app_users.amz_box_finish (admins only) + bclog
 
 // eBay's Marketplace Account Deletion endpoint — PUBLIC (eBay calls it, no login); a POST only acts if eBay's signature verifies.
 app.use('/ebay-account-deletion', require('./routes/ebay-account-deletion'));

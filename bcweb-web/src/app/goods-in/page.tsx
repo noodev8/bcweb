@@ -31,6 +31,8 @@ ROYAL MAIL FROM HERE (owner, 2026-12-02: "goods in page - add the royal mail opt
 box, the same Royal Mail as AMZ Shipment's (src/lib/amzRoyalMail.ts, THE copy; server utils/amzRoyalMailBox.js): the Box size
 pop-up, then the box becomes its own Amazon shipment with a Click & Drop label, and both labels print on the Zebra by themselves. An unpacked box goes with the press and comes out of the stored boxes, as there. The strip then shows the run's steps,
 then the FBA id and tracking with Print labels, until closed. /amz-inbound-status is read only while there is a box or a press here.
+ONE BUTTON PER USER (owner, 2026-12-02): each login gets Pack box OR Royal Mail (Admin -> Users, app_users.amz_box_finish); the other
+is hidden. A box Royal Mail was already pressed on keeps Royal Mail, so it can be finished.
 =======================================================================================================================================
 */
 
@@ -70,7 +72,8 @@ function loadHidden(): boolean {
   try { return sessionStorage.getItem(HIDE_KEY) === '1'; } catch { return false; }
 }
 function YourAmzBox() {
-  const user = useAuth().displayName || '';
+  const auth = useAuth();
+  const user = auth.displayName || '';
   const box = useActiveBox(user);
   const units = activeUnits(box);
   const [hidden, setHidden] = useState(loadHidden);
@@ -99,6 +102,9 @@ function YourAmzBox() {
   const rmJob = inbound.data?.royalMail ?? null;
   const shownJob = rmDone && rmJob?.key === rmDone && rmJob.result ? { ...rmJob, result: rmJob.result } : null;
   const canRoyalMail = units > 0 && !packing && !rmBusy && rmJob?.state !== 'running';
+  // One button per user, set on Admin -> Users — as AMZ Shipment (see ROYAL MAIL FROM HERE).
+  const showPack = auth.amzBoxFinish === 'pack';
+  const showRoyalMail = auth.amzBoxFinish === 'royalmail' || box.shipKey !== null;
   // Focus back to the scan box (GoodsInStation's only input) so the gun keeps working after the pop-up.
   const refocus = () => setTimeout(() => document.querySelector<HTMLInputElement>('input[aria-label="Scan a barcode"]')?.focus(), 0);
 
@@ -197,17 +203,17 @@ function YourAmzBox() {
           <CubeIcon className="h-5 w-5 shrink-0 text-slate-500" />
           <span className="flex-1"><span className="font-semibold">Your AMZ box: {units} {units === 1 ? 'shoe' : 'shoes'}</span>, not packed yet.</span>
           {packError && <span className="text-sm font-medium text-red-700">{packError}</span>}
-          <button type="button" onClick={() => { setPackError(null); setSizeOpen('royalmail'); }} disabled={!canRoyalMail}
+          {showRoyalMail && <button type="button" onClick={() => { setPackError(null); setSizeOpen('royalmail'); }} disabled={!canRoyalMail}
             title={box.refill ? `Send Box ${box.refill.box} by Royal Mail instead: its own Amazon shipment and Click & Drop label, and Box ${box.refill.box} comes out of the shipment (the boxes after it move down one)`
               : 'Send this one box by Royal Mail: its own Amazon shipment and its own Click & Drop label'}
             className="flex shrink-0 items-center gap-2 rounded-lg border border-red-300 bg-white px-4 py-1.5 text-base font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40">
             <TruckIcon className="h-5 w-5" />{rmBusy || rmJob?.state === 'running' ? 'Royal Mail…' : box.shipKey !== null ? 'Finish Royal Mail' : 'Royal Mail'}
-          </button>
-          <button type="button" onClick={() => { setPackError(null); setSizeOpen('pack'); }} disabled={packing || rmBusy || box.shipKey !== null}
+          </button>}
+          {showPack && <button type="button" onClick={() => { setPackError(null); setSizeOpen('pack'); }} disabled={packing || rmBusy || box.shipKey !== null}
             title={box.shipKey !== null ? 'Royal Mail was pressed on this box: finish it (Royal Mail)' : undefined}
             className="flex shrink-0 items-center gap-1.5 rounded-md bg-brand-600 px-3 py-1 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-40">
             <CheckCircleIcon className="h-4 w-4" />{packing ? 'Packing…' : box.refill ? `Pack as Box ${box.refill.box}` : 'Pack box'}
-          </button>
+          </button>}
           <button type="button" onClick={hide} aria-label="Close" title="Hide this until the box is packed"
             className="shrink-0 rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800">
             <XMarkIcon className="h-5 w-5" />
