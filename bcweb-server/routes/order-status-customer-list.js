@@ -69,7 +69,8 @@ Success Response:
       // "pending" = reserved against a shelf row, awaiting pick. "picked" = every held shelf row is emptied, i.e. the units are off
       // the shelf but Shopify hasn't reported the order fulfilled yet. See the PICKED note in utils/customerOrders.js — the two are
       // NOT the same flag and the second one doesn't live in orderstatus at all.
-      "state": "pending"
+      "state": "pending",
+      "sent_amz": false                   // a `packed` line that Amazon ships (MCF file made), not boxed here — "Sent with AMZ"
     }
   ]
 }
@@ -86,7 +87,7 @@ const router = express.Router();
 const { query } = require('../database');
 const { verifyToken } = require('../middleware/verifyToken');
 const { parseListLimit } = require('../utils/listLimit');
-const { CUSTOMER_ORDERTYPE, notDiscarded, rowState } = require('../utils/customerOrders');
+const { CUSTOMER_ORDERTYPE, notDiscarded, rowState, sentByAmazon } = require('../utils/customerOrders');
 const logger = require('../utils/logger');
 
 router.use(verifyToken);
@@ -182,6 +183,7 @@ router.get('/', async (req, res) => {
       courier: r.courier || null,
       note: r.note || '',
       state: rowState(r),
+      sent_amz: sentByAmazon(r),   // packed because Amazon ships it (MCF file made) — the screen says "Sent with AMZ"
     }));
 
     return res.json({

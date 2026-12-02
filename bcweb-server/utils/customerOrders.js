@@ -163,6 +163,18 @@ function rowState(row) {
 }
 
 /*
+ * sentByAmazon(row) -> is this `packed` line Amazon's (MCF file made), not boxed here?
+ *
+ * Both read `packed`, but the screen says "Sent with AMZ" for Amazon's (owner, 2026-12-02: "when an order is sent with fba instead of
+ * saying packed can u say sent with amz"). batch '2' means WE boxed it — an FBA line packed off our own shelf keeps its amz count, so
+ * amz > 0 alone is not the test; it must be packed by the file stamp, i.e. not batch '2'. Same branches as rowState(), so the two
+ * can't disagree.
+ */
+function sentByAmazon(row) {
+  return rowState(row) === 'packed' && String(row.batch || '') !== '2' && (Number(row.amz) || 0) > 0;
+}
+
+/*
  * COURIERS — the codes the order sync writes at insert, derived from the shipping the customer paid for (next-day price -> '4',
  * anything else -> '5'; the prices themselves live in NEXT_DAY_POSTAGE in utils/shopifyOrderSync.js and
  * are the only thing that changes when postage is repriced), plus pack-only, which is only ever set by hand.
@@ -179,5 +191,5 @@ const COURIERS = [
 const COURIER_CODES = COURIERS.map((c) => c.code);
 
 module.exports = {
-  CUSTOMER_ORDERTYPE, notDiscarded, parked, rowState, COURIERS, COURIER_CODES,
+  CUSTOMER_ORDERTYPE, notDiscarded, parked, rowState, sentByAmazon, COURIERS, COURIER_CODES,
 };

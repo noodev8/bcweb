@@ -3155,6 +3155,8 @@ export interface CustomerOrderLine {
   courier: string | null;      // code, not label — '0' | '4' | '5'; see COURIERS in orderStatusUi.ts
   note: string;
   state: CustomerOrderState;
+  sent_amz?: boolean;          // `packed` because Amazon ships it (MCF file made), not boxed here — reads "Sent with AMZ" (owner,
+                               // 2026-12-02). Optional so a server not yet deployed just keeps reading Packed.
 }
 
 export interface CustomerOrderList { lines: CustomerOrderLine[]; total: number; truncated: boolean }

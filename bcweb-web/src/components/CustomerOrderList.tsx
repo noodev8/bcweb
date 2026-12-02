@@ -113,6 +113,12 @@ const scannable = (l: CustomerOrderLine) => isOutstanding(l.state) || isWaiting(
 // any line is outstanding, and done once none is and a non-FBA line is packed. FBA and Waiting lines are in neither half.
 const orderToPack = (o: OrderGroup) => o.lines.some((l) => isOutstanding(l.state));
 const orderPacked = (o: OrderGroup) => !orderToPack(o) && o.lines.some((l) => l.state === 'packed' && l.fba === 0);
+// The word for a state on screen. A packed line Amazon ships (its MCF file made) reads "Sent with AMZ", not Packed (owner, 2026-12-02:
+// "when an order is sent with fba instead of saying packed can u say sent with amz"); an order whose every line is that reads the same.
+const SENT_AMZ = 'Sent with AMZ';
+const lineLabel = (l: CustomerOrderLine) => (l.state === 'packed' && l.sent_amz ? SENT_AMZ : CUSTOMER_STATES[l.state].label);
+const orderLabel = (o: OrderGroup) =>
+  (o.state === 'packed' && o.lines.every((l) => l.sent_amz) ? SENT_AMZ : CUSTOMER_STATES[o.state].label);
 function inStage(o: OrderGroup, s: Stage): boolean {
   switch (s) {
     case 'topack':  return orderToPack(o);
@@ -923,9 +929,9 @@ export default function CustomerOrderList() {
                                   </span>
                                   {/* A line whose state differs from the order's says so — "one pair packed, one on the shelf" is
                                       the thing the order-level roll-up hides. */}
-                                  {l.state !== o.state && l.state !== 'pending' && (
+                                  {lineLabel(l) !== orderLabel(o) && l.state !== 'pending' && (
                                     <span className={'shrink-0 rounded px-1.5 text-xs font-semibold ring-1 ring-inset ' + CUSTOMER_STATES[l.state].pill}>
-                                      {CUSTOMER_STATES[l.state].label}
+                                      {lineLabel(l)}
                                     </span>
                                   )}
                                 </li>
@@ -958,7 +964,7 @@ export default function CustomerOrderList() {
                         </td>
                         <td className="whitespace-nowrap px-2 py-2.5 text-base font-medium text-slate-600">{courierShort(o.courier)}</td>
                         <td className="whitespace-nowrap px-3 py-2.5">
-                          <span className={'rounded px-2 py-0.5 text-sm font-semibold ring-1 ring-inset ' + s.pill}>{s.label}</span>
+                          <span className={'rounded px-2 py-0.5 text-sm font-semibold ring-1 ring-inset ' + s.pill}>{orderLabel(o)}</span>
                           {/* A label printed this session, until the server's Packed catches up. */}
                           {labels.has(o.ordernum) && o.state !== 'packed' && (
                             <span className="ml-1 inline-flex items-center gap-1 rounded px-2 py-0.5 text-sm font-semibold text-sky-700 ring-1 ring-inset ring-sky-300">
@@ -1123,7 +1129,7 @@ function OrderBox({
             <p className={'mt-1 font-semibold text-sm'}>scanned</p>
           </div>
         ) : (
-          <span className={'shrink-0 rounded px-2 py-0.5 text-base font-semibold ring-1 ring-inset ' + s.pill}>{s.label}</span>
+          <span className={'shrink-0 rounded px-2 py-0.5 text-base font-semibold ring-1 ring-inset ' + s.pill}>{orderLabel(order)}</span>
         )}
       </div>
 
@@ -1419,10 +1425,10 @@ function ShoeRow({ line, scanned }: { line: CustomerOrderLine; scanned: boolean 
     : open ? 'border-slate-300 bg-white text-slate-800'
     : 'border-slate-200 bg-slate-50 text-slate-500';
   const status = scanned ? null
-    : line.state === 'packed' ? 'Packed'
+    : line.state === 'packed' ? lineLabel(line)
     : isFba(line.state) ? 'FBA'
     : open ? null
-    : CUSTOMER_STATES[line.state].label;
+    : lineLabel(line);
   const icon = 'h-7 w-7';
   return (
     <li className={'flex items-center rounded-lg border-2 transition-colors ' + tone + ' gap-3 px-3 py-2.5'}
