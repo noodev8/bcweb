@@ -1816,7 +1816,7 @@ export interface ShopifyExpenses {
   paypal: { cur: RevenueFee; prev: RevenueFee };
   advertising: RevenueOverhead;   // QuickFile P&L 6201, all Shopify's (was the Google Ads import)
   shipping: RevenueOverhead;      // QuickFile P&L 7501 Postage + 5003 Packaging (was hand-typed Royal Mail + bags)
-  delivery: { cur: number; prev: number };   // INCOME: delivery customers paid, net of refunds, inc. VAT (free postage from 14 Oct 26)
+  delivery: { cur: number; prev: number };   // INCOME: delivery customers paid, net of refunds, inc. VAT (free postage only ~5–25 Oct 26)
 }
 
 export interface RevenueData {

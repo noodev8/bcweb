@@ -29,8 +29,8 @@ Purpose: The breakdown behind the Winners screen's revenue figure. Owner, 2026-1
          Channel cards run FULL WIDTH (figures + £ bar on the left, the list on the right), Overheads the same at the bottom.
          Spaced out on purpose (owner: "I don't want the values too close together on the screen").
 
-         THE LISTS — every channel: VAT and cost of goods. Shopify also: delivery customers paid (free postage from 14 Oct 2026, kept so
-         the year before shows what it gave up), platform fees, advertising, shipping. Amazon also: Amazon fees. CM3: VAT and cost only.
+         THE LISTS — every channel: VAT and cost of goods. Shopify also: delivery customers paid (free postage ran only ~5–25 Oct 2026;
+         switched off on purpose — owner, 2026-12-03), platform fees, advertising, shipping. Amazon also: Amazon fees. CM3: VAT and cost only.
            - VAT       revenue / 6 (owner: kids' zero-rated sales are next to nothing, so no per-row tax test).
            - COST      server's `cogs`: TODAY's skusummary.cost x pairs, returns put back. Deleted styles: Shopify's from their stored
                        profit, Amazon's / CM3's at the channel's own cost ratio. Named in each card's footnote.

@@ -44,7 +44,7 @@ Purpose: Reports -> Revenue, opened from the "12m revenue" box on Repricing's St
                                       until 2026-10-14.)
 
            delivery { cur, prev }     INCOME: what Shopify customers paid for delivery (shopify_delivery, net of refunds, inc.
-                                      VAT). Not in `sales`, so not in revenue above. Free postage from 2026-10-14.
+                                      VAT). Not in `sales`, so not in revenue above. Free postage ran only ~5–25 Oct 2026.
 
          P&L LINES (2026-10-14) — every line from the accounts comes from QuickFile's monthly P&L CSV (scripts/pl-import.js; code → line
          mapping in utils/quickFilePL.js), one expense_figure row per line per month. A window's amount = the months inside it, part

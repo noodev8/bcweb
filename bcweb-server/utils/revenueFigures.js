@@ -85,7 +85,7 @@ async function shopifyExpenses(db = { query }, win = WINDOWS_SQL) {   // db: a t
       FROM src s CROSS JOIN win w LEFT JOIN rate r ON r.source = s.source
     `),
     // DELIVERY CHARGED to the customer (shopify_delivery, per order, net of delivery refunds, inc. VAT), by the order's day. INCOME,
-    // not an expense — it sits under Revenue on the page. Free postage from 2026-10-14, so it runs to £0 from there on purpose.
+    // not an expense — it sits under Revenue on the page. Free postage ran only ~5–25 Oct 2026 (off since, on purpose — owner).
     db.query(`
       WITH win AS (${win})
       SELECT w.w, COALESCE(SUM(d.charged - d.refunded), 0)::float8 AS amount
