@@ -167,6 +167,14 @@ function levelOf(r: BirkStockRow): number {
   const i = GROSS_LEVELS.findIndex((l) => (r.kept as number) >= l.min);
   return i === -1 ? GROSS_LEVELS.length : i;                         // GROSS_LEVELS.length = lost money
 }
+// '2026-06-04' -> '4 Jun 2026' for the fast-seller hover. Split by hand, never new Date(): a bare date parses as local midnight and BST
+// would slide it back a day (CLAUDE.md).
+const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function ukDate(iso: string | null): string {
+  if (!iso) return '?';
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${d} ${MONTH_ABBR[m - 1]} ${y}`;
+}
 function inLevel(r: BirkStockRow, min: number): boolean {
   return r.fast || (r.kept !== null && r.kept >= min);
 }
@@ -1025,9 +1033,13 @@ export default function BirkenstockPage() {
                       {r.fast && (
                         <span
                           className="mr-1 rounded border border-slate-300 px-1 text-[10px] font-medium text-slate-600"
+                          // Two counts, said separately (owner, 2026-12-04 — "sold 24 of the 16, how can they sell more?"): the
+                          // sales are every pair of the style, so stock already on the shelf when the delivery landed sells too.
                           title={
-                            `Fast seller — in Top: sold ${r.sold90} of the ${r.delivered} pairs that landed from ${r.firstArrival} ` +
-                            `within 90 days, and keeps £${r.keptPerPair?.toFixed(2)} a pair after Google.`
+                            `Fast seller — in Top. ${r.delivered} pairs landed from ${ukDate(r.firstArrival)}; ` +
+                            `${r.sold90} pairs sold in the 90 days after` +
+                            (r.sold90 > r.delivered ? ' (more than landed — stock already on the shelf sold too)' : '') +
+                            `. Keeps £${r.keptPerPair?.toFixed(2)} a pair after Google.`
                           }
                         >
                           90d
