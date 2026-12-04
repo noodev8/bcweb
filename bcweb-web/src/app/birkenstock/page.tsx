@@ -51,10 +51,11 @@ budget: work the top earners, then drop a level and work the next tier. Pressing
 downwards and the tier already dealt with stays above the new arrivals. The steps wear NAMES rather than the pound figures they stand
 for (owner, 2026-09-05 — see GROSS_LEVELS); the figure is on the button's hover.
 
-THE FAST SELLER IS TOP (owner, 2026-12-04). Kept is capped by the size of the buy, so a small first order that sold straight away could
-never reach Top and never got re-bought. A style that sold 80%+ of its delivery inside 90 days of landing AND keeps £3+ a pair is in
-Top whatever its Kept (tagged "90d", figures on the hover). The Kept sort orders by level first, so those rows stay inside the Top block.
-Rule and numbers: routes/birk-stock.js (FAST SELLER). It moved 8 styles in on the day, 21 -> 29.
+TOP IS £3 A PAIR AND IT SELLS — NOT £300 (owner, 2026-12-04: "do I even care about the £300? I care that it sold inside 90 days with
+a £3 profit. Very much the same as the Amazon order logic"). The server decides Top (`top`): £3+ kept a pair, AND either 80%+ of its
+delivery gone inside 90 days of landing (small buys) or 20+ pairs over the year (big buys). High / Mid / Low stay on Kept, below it. A
+style in on the 90 days alone is tagged "90d" (figures on the hover) — the only rows where the 90 days is the reason. The Kept sort
+orders by level first, so Top stays one block. Rule and numbers: routes/birk-stock.js (TOP). On the day Top 21 -> 38.
 
 WHY KEPT AND NOT GROSS (owner, 2026-09-08). This column was gross profit — price ex VAT minus cost, times units — chosen because
 selling expenses are near-flat per unit and would have shifted every row by about the same amount. Advertising is not like that: over
@@ -157,14 +158,16 @@ const GROSS_LEVELS: { label: string; min: number }[] = [
   { label: 'Low', min: 0 },
 ];
 
-// THE FAST SELLER IS TOP (owner, 2026-12-04). Kept is capped by how many pairs were bought, so a small first buy that sold straight away
-// could never reach £300 and never came back onto the order. A style the server flags `fast` — 80%+ of its delivery sold inside 90 days
-// of landing, AND £3+ kept a pair (no cash grinders) — sits in Top whatever its Kept, so it is in every level and sorts with Top.
-// The rule and its numbers live in routes/birk-stock.js; the page only places the row.
+// TOP IS THE SERVER'S CALL (owner, 2026-12-04): £3+ kept a pair AND it sells (90 days, or 20+ a year) — routes/birk-stock.js. Top's
+// `min` above is now only the FALLBACK for a server that predates `top` (r.top === null): the old Kept >= £300. High / Mid / Low are
+// still Kept, and each takes Top in with it (cumulative, as before). A style over £300 that is not Top (under £3 a pair) reads as High.
+function isTop(r: BirkStockRow): boolean {
+  return r.top ?? (r.kept !== null && r.kept >= GROSS_LEVELS[0].min);
+}
 function levelOf(r: BirkStockRow): number {
-  if (r.fast) return 0;
+  if (isTop(r)) return 0;
   if (r.kept === null) return GROSS_LEVELS.length + 1;               // unknown sits below the losses, as before
-  const i = GROSS_LEVELS.findIndex((l) => (r.kept as number) >= l.min);
+  const i = GROSS_LEVELS.findIndex((l, idx) => idx > 0 && (r.kept as number) >= l.min);
   return i === -1 ? GROSS_LEVELS.length : i;                         // GROSS_LEVELS.length = lost money
 }
 // '2026-06-04' -> '4 Jun 2026' for the fast-seller hover. Split by hand, never new Date(): a bare date parses as local midnight and BST
@@ -176,7 +179,8 @@ function ukDate(iso: string | null): string {
   return `${d} ${MONTH_ABBR[m - 1]} ${y}`;
 }
 function inLevel(r: BirkStockRow, min: number): boolean {
-  return r.fast || (r.kept !== null && r.kept >= min);
+  if (isTop(r)) return true;
+  return min !== GROSS_LEVELS[0].min && r.kept !== null && r.kept >= min;
 }
 // ---- Ad-data freshness ------------------------------------------------------------------------------------------------------
 // Kept subtracts ad spend up to the last day we hold, while the profit half is live to today, so the figure ALWAYS reads high by
@@ -724,7 +728,7 @@ export default function BirkenstockPage() {
                       l.min === 0
                         ? `${l.label} and above: styles that KEPT anything at all over the last 365 days — net profit after their own Google ad spend. Everything below this line lost money once advertising is charged to it.`
                         : l.min === GROSS_LEVELS[0].min
-                          ? `${l.label}: styles that kept at least £${money(l.min)} over the last 365 days — net profit after their own Google ad spend — plus the fast sellers (marked 90d): 80%+ of a delivery gone inside 90 days of landing, at £3+ kept a pair`
+                          ? `${l.label}: styles that keep £3 or more a pair after Google AND sell — 80%+ of a delivery gone inside 90 days of landing (marked 90d), or 20+ pairs over the last 365 days`
                           : `${l.label} and above: styles that kept at least £${money(l.min)} over the last 365 days — net profit after their own Google ad spend`
                     }
                     className={`rounded px-3 py-1.5 text-sm font-medium ${
@@ -1028,9 +1032,11 @@ export default function BirkenstockPage() {
                         A dash is no sales in the window or a cost we could not read; it is not a zero. A NEGATIVE is real and is the
                         point of the column — 57 of 172 styles are — so it is drawn in red to separate "kept little" from "lost". */}
                     <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-slate-500">
-                      {/* THE FAST SELLER TAG (2026-12-04): says why a row with a small Kept is sitting in Top. A small quiet tag, not a
+                      {/* THE FAST SELLER TAG (2026-12-04): says why a row that sold under 20 is sitting in Top. A small quiet tag, not a
                           colour (colour restraint); the figures behind it are on the hover. */}
-                      {r.fast && (
+                      {/* ONLY WHERE IT IS THE REASON (owner, 2026-12-04): a style already in Top on 20+ pairs a year needs no badge,
+                          so it shows only on the styles in Top on the 90 days alone. */}
+                      {r.topBy === 'fast' && (
                         <span
                           className="mr-1 rounded border border-slate-300 px-1 text-[10px] font-medium text-slate-600"
                           // Two counts, said separately (owner, 2026-12-04 — "sold 24 of the 16, how can they sell more?"): the

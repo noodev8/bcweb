@@ -2756,9 +2756,12 @@ export interface BirkStockRow {
   // no sales in the window or an unusable cost, never 0. Legitimately NEGATIVE: 57 of 172 styles are, and that is the finding.
   kept: number | null;
   adSpend: number;               // Google spend over the same 365 days. A real 0 when the style was never advertised — never estimated.
-  // THE FAST SELLER (owner, 2026-12-04 — routes/birk-stock.js holds the rule): sold 80%+ of its delivery inside 90 days of landing AND
-  // keeps £3+ a pair. The page puts it in Top whatever its Kept. False from a server that predates the field.
-  fast: boolean;
+  // TOP (owner, 2026-12-04 — routes/birk-stock.js holds the rule): keeps £3+ a pair AND sells — 80%+ of its delivery gone inside 90
+  // days of landing ('fast'), or 20+ pairs over the year ('year'). Top is decided by the server; High / Mid / Low stay on Kept.
+  // null from a server that predates the field — the page then falls back to the old Kept >= £300 Top.
+  top: boolean | null;
+  topBy: 'year' | 'fast' | null;
+  fast: boolean;                 // passed the 90-day share at £3+ a pair, whichever way it is Top
   keptPerPair: number | null;    // kept / pairs sold in the 365 days; null when kept is null
   firstArrival: string | null;   // 'YYYY-MM-DD' — first Goods In arrival 365-90 days ago; null if none in that window
   delivered: number;             // pairs landed in that window
@@ -2784,6 +2787,8 @@ export function getBirkStock() {
       // Default both maps per row so the grid never guards for a missing map.
       rows: ((b.rows as BirkStockRow[]) || []).map((r) => ({
         ...r,
+        top: typeof r.top === 'boolean' ? r.top : null,
+        topBy: r.topBy ?? null,
         fast: r.fast === true,
         keptPerPair: r.keptPerPair ?? null,
         firstArrival: r.firstArrival ?? null,

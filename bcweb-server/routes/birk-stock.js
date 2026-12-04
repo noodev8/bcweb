@@ -40,17 +40,24 @@ DEFINITIONS (owner, 2026-09-04 — reconciled cell-by-cell against the legacy sc
   - Kept         = the style's NET profit over the same 365 days, less the Google spend that went on it. The banded measure. See the
                    block below for why it replaced gross profit on 2026-09-08.
 
-THE FAST SELLER — THE SECOND WAY INTO TOP (owner, 2026-12-04). Kept is capped by how many pairs were bought: a style bought 12 deep can
-never keep £300 however fast it went, so the styles proving themselves on a small first buy never reached Top and never got re-bought.
-A style is a fast seller, and the screen puts it in Top whatever its Kept, when BOTH hold:
-  - its delivery SOLD THROUGH: of what landed through Goods In between 365 and 90 days ago, at least 80% sold (net, every channel)
-    in the 90 days from the first of those arrivals ("once it lands, I want it gone inside 90 days"), on a delivery of 3+ pairs;
-  - it EARNS: Kept per pair (Kept / pairs sold in the same 365 days) is at least £3 — the core line, the same as Amazon's. "No point
-    rebuying a low profit cash grinder": on 2026-12-04, 18 styles sold through, and 10 of them kept under £3 a pair.
-On the day it moved 8 styles into Top (21 -> 29). Measured from the FIRST arrival, so a later drop in the same window has had less time;
-for a big style delivered in several drops that reads low, which is why this is an entry test and not a quantity rule. Today's Top styles
-mostly FAIL the 90-day share (BEND sold 25% of 120) — they are in Top on Kept; for them 90 days is a question of how many, still open.
-The constants are FAST_* below the requires; the flag ships as `fast`, and the band itself is drawn by the page (GROSS_LEVELS).
+TOP — £3 A PAIR AND IT SELLS (owner, 2026-12-04: "do I even care about the £300? I care that it sold inside 90 days with a £3 profit.
+Very much the same as the Amazon order logic"). Top used to be Kept >= £300. Kept is capped by the size of the buy, so a small first
+order that sold straight away could never reach it. Top is now decided HERE and ships as `top`; High / Mid / Low stay on Kept (the page).
+A style is Top when it EARNS and it SELLS:
+  - EARNS: Kept per pair (Kept / pairs sold in the same 365 days) is at least £3 — the core line, the same as Amazon's Warm. "No point
+    rebuying a low profit cash grinder."
+  - SELLS, either way:
+      a) FAST (small buys): of what landed through Goods In between 365 and 90 days ago, at least 80% sold (net, every channel) in the
+         90 days from the first of those arrivals ("once it lands, I want it gone inside 90 days"), on a delivery of 3+ pairs; or
+      b) YEAR (big buys): Sold 365 (the counter the screen shows) is 20 pairs or more.
+WHY BOTH. The 80% is a share of what was BOUGHT, so on its own it punishes a big buy the way £300 punished a small one: only 1 of the
+21 old-Top styles passed it (1017723-BEND sold 30 pairs in its first 90 days at £19.50 a pair — of 120 bought). That is a buy that was
+too big, not a style that does not sell, so (b) keeps it; the 90 days then becomes HOW MANY to order — about 90 days' sales, the Amazon
+way — which stays the operator's judgement (quantity shown, never a rule). (a) is for the style that was empty for most of the year and
+so could never reach 20: on the day 0151183-ARIZONA, 1031318-HONOLULU, 0071063-MAYARI and 1014190-MAYARI. Every old-Top style passes.
+On the day: Top 21 -> 38. `topBy` says which way it got in ('year' first, else 'fast'); the page badges only 'fast', where the 90 days
+is the reason. Measured from the FIRST arrival, so for a style delivered in several drops the 90-day share reads low.
+The constants are TOP_* / FAST_* below the requires.
 
 THE BANDED MEASURE IS NOW `KEPT` — NET PROFIT LESS AD SPEND (owner, 2026-09-08). THIS REVERSED THE DECISION RECORDED BELOW, AND THE
 OLD REASONING IS KEPT DELIBERATELY so nobody re-argues it from scratch.
@@ -130,7 +137,9 @@ Success Response:
       "kept": 412,                                            // THE BANDED MEASURE: 365-day net profit less this style's Google spend,
                                                               // whole pounds. null if there are no sales in the window or the cost is junk
       "adSpend": 188,                                         // Google spend over the same 365 days; a real 0 when the style was never advertised
-      "fast": false,                                          // THE FAST SELLER (above): in Top whatever its Kept
+      "top": true,                                            // TOP (above): £3+ kept a pair AND sells (fast, or 20+ a year)
+      "topBy": "year",                                        // 'year' | 'fast' | null — which way it got into Top
+      "fast": false,                                          // passed the 90-day share (and £3 a pair), whichever way it is Top
       "keptPerPair": 10.56,                                   // kept / pairs sold in the window; null when kept is null
       "firstArrival": "2026-04-28",                           // first Goods In arrival 365-90 days ago; null if none
       "delivered": 90,                                        // pairs landed in that window, from firstArrival
@@ -170,11 +179,12 @@ const logger = require('../utils/logger');
 
 router.use(verifyToken);
 
-// THE FAST SELLER (owner, 2026-12-04) — see the header. One home for the four numbers.
-const FAST_DAYS = 90;               // "Once it lands, I want it gone inside 90 days."
-const FAST_SHARE = 0.8;             // sold at least 80% of what landed inside those 90 days
-const FAST_MIN_PAIRS = 3;           // a delivery smaller than this proves nothing
-const FAST_MIN_KEPT_PER_PAIR = 3;   // £ kept a pair after Google: "Our core is £3+", the same line as Amazon
+// TOP (owner, 2026-12-04) — see the header. One home for the numbers.
+const TOP_MIN_KEPT_PER_PAIR = 3;    // £ kept a pair after Google: "Our core is £3+", the same line as Amazon
+const TOP_MIN_SOLD_YEAR = 20;       // (b) Sold 365 at or over this sells, however deep it was bought
+const FAST_DAYS = 90;               // (a) "Once it lands, I want it gone inside 90 days."
+const FAST_SHARE = 0.8;             //     sold at least 80% of what landed inside those 90 days
+const FAST_MIN_PAIRS = 3;           //     a delivery smaller than this proves nothing
 
 router.get('/', async (req, res) => {
   try {
@@ -344,8 +354,10 @@ router.get('/', async (req, res) => {
       const sold90 = Number(r.sold90) || 0;
       // Kept per pair: whole-pound kept over the pairs it came from, to the penny. null when there is no kept to divide.
       const keptPerPair = kept !== null && pairs > 0 ? Math.round((kept / pairs) * 100) / 100 : null;
-      const fast = delivered >= FAST_MIN_PAIRS && sold90 >= FAST_SHARE * delivered
-        && keptPerPair !== null && keptPerPair >= FAST_MIN_KEPT_PER_PAIR;
+      const sold365 = Number(r.sold365) || 0;
+      const earns = keptPerPair !== null && keptPerPair >= TOP_MIN_KEPT_PER_PAIR;
+      const fast = earns && delivered >= FAST_MIN_PAIRS && sold90 >= FAST_SHARE * delivered;
+      const topBy = earns && sold365 >= TOP_MIN_SOLD_YEAR ? 'year' : fast ? 'fast' : null;
       return {
       groupid: r.groupid,
       title: r.title || null,
@@ -353,14 +365,16 @@ router.get('/', async (req, res) => {
       // The parked-until date as 'YYYY-MM-DD', or null for a style that has never been parked. Passed through untouched: the client
       // compares it as a string against today, which is exact for ISO dates and cannot pick up a timezone on the way.
       review: r.review || null,
-      sold365: Number(r.sold365) || 0,
+      sold365,
       // null stays null: no sales in the window, or a cost we could not read. `Number(null) || 0` would have turned "unknown" into a
       // confident zero, which on a threshold screen means the row quietly fails every "over 1000" test for the wrong reason.
       gross: r.gross === null || r.gross === undefined ? null : Number(r.gross),
       // Same null discipline as gross, and for the same reason — see the note above it.
       kept,
       adSpend: Number(r.ad_spend) || 0,
-      // THE FAST SELLER (see the header): in Top on the screen whatever its Kept. The figures behind it ship too, for the tooltip.
+      // TOP (see the header). The figures behind it ship too, for the badge's hover.
+      top: topBy !== null,
+      topBy,
       fast,
       keptPerPair,
       firstArrival: r.first_arrival || null,
