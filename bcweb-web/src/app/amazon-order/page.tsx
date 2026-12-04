@@ -75,7 +75,25 @@ CLICK, SELECT, EXPAND (owner, 2026-09-27 — "use the Windows system"). Selectio
       was tried twice and both moved the screen on every click: "(n)" in the Cut / Can't get labels widened row 2 until the basket
       buttons wrapped, and a badge in the SKU header grew the header row. Cut and Can't get are a fixed width for the same reason.
 
-PANEL LAYOUT (2026-09-27, row 3 added 2026-10-09): row 1 FINDS — search, the AMZ | NOT | BOTH switch, the row count (what the
+SUPPLIER (owner, 2026-12-04 — "We might order based on a supplier mindset so what I need is a simple way to choose a supplier and
+      know if it has already been ordered recently. All searches and filters will be based on that supplier unless the list is set
+      to All"). Asked first as "brand", corrected to supplier the same day: an order is placed WITH A SUPPLIER (Rieker takes the
+      Remonte lines, UKD half a dozen small brands), and Order Status lines carry the supplier, so it's the grain the "ordered
+      recently" answer exists at. The bar is ROW 0 of the panel (components/AmzSupplierBar.tsx — its header has the layout reasons):
+      the supplier's name (its picker lists each supplier's last order as days ago), and beside it ONLY what is still open in
+      Order Status — waiting to be placed / on order, an amber dot and the Open Order Status link (new tab) — for that supplier, or
+      for all on All (owner, 2026-12-04: "not have the recent ordered at the top but ensure we know there are open orders").
+        - SCOPE: every row set the screen narrows starts from the supplier's rows (supRows, and off_amazon likewise) — search, the
+          AMZ | NOT | BOTH switch, Hot / Warm / Simmer / Ranked, Can't get's hiding, Load basket, the row count, rate fills, Boost,
+          1 each, Cut and 0 local all work inside it. Hot's LINE is still the whole list's (the server's top 20%): Hot under a
+          supplier is that supplier's share of Hot, not a top 20% of its own.
+        - CONFIRM BASKET SENDS EVERY SUPPLIER'S LINES (owner confirmed, 2026-12-04) — the basket is one scratchpad; its second line's "Order 18 of 24" shows when
+          part of it is under another supplier, and the picker shows each supplier's basket units.
+        - THE URL IS THE STATE (?supplier=Rieker): the price screen's Back returns to it; Reset leaves it (a frame, not a filter);
+          changing it clears the selection and the lit rate (boxes keep their numbers), like a preset.
+        - A search that finds nothing under the supplier but would under another says so, with Show all suppliers.
+
+PANEL LAYOUT (2026-09-27, row 3 added 2026-10-09, row 0 the SUPPLIER bar 2026-12-04): row 1 FINDS — search, the AMZ | NOT | BOTH switch, the row count (what the
       finding produced), Reset. Row 2 ACTS — Hot | Warm | Simmer, the rates, Pick keep, Boost / 1 each, then Can't get, Cut and "0 local". Row 3 is
       THE BASKET — Reset order on screen / Reset pick on screen on the left, Load basket, Confirm Basket and the bin on the right.
       Can't get's confirm takes the strip under the panel, so a long sentence never wraps a row.
@@ -135,7 +153,7 @@ SEND: the "Confirm Basket" button turns BOTH scratchpads into real rows in one p
       amber under the panel. The cost on the button is the Order half only: picked stock is already paid for and on the shelf.
 
 LOAD ORDER: a third quick preset, mutually exclusive with Hot/Warm/Simmer (owner, 2026-08-20) — show every row with a
-      positive number currently in Order OR Pick, ACROSS THE FULL ~520-row set, regardless of search/Winners/Potential AND restoring every
+      positive number currently in Order OR Pick, ACROSS THE FULL ~520-row set (the chosen SUPPLIER's share of it), regardless of search/Winners/Potential AND restoring every
       cut row as it goes (owner, 2026-09-03: "just show what's in my basket") — it stands alone
       rather than stacking on top of them, so a row filled while a different filter was active never silently drops out of view. A
       SNAPSHOT, not a live filter (owner, 2026-08-27): membership is fixed when the preset is switched on and only a bulk basket
@@ -143,7 +161,8 @@ LOAD ORDER: a third quick preset, mutually exclusive with Hot/Warm/Simmer (owner
       hands doing the editing. The row currently FOCUSED is exempt from the filter as well, regardless of what it reads
       (focusedOrderCode).
 
-UNPLACED BACKLOG: a small indicator in the panel's bottom strip — "14 units waiting to be placed" — whenever Amazon orderstatus
+UNPLACED BACKLOG (now in the SUPPLIER bar, 2026-12-04 — the bottom-strip chip went; the rest of this note still holds): a small
+      indicator — "14 units waiting to be placed" — whenever Amazon orderstatus
       lines confirmed from this screen are still sitting un-placed (orderdate='', ordertype 3, arrived=0; the server's `to_place`
       aggregate). Confirm Basket writes those rows and then this screen goes quiet about them, while the FBA Total column quietly
       counts them as stock that's coming — so an order nobody ever placed with the supplier looks exactly like one that's on its way
@@ -151,12 +170,11 @@ UNPLACED BACKLOG: a small indicator in the panel's bottom strip — "14 units wa
       has this been sitting" is the part that decides whether to act. It links to Order Status's TO PLACE queue in a NEW TAB: the
       basket on this screen is unsaved scratchpad plus a browser draft, and going to look must not cost you the sitting.
 
-OPEN AMAZON ORDERS BANNER: whenever Order Status holds ANY Amazon line that hasn't arrived — still to place, or placed and on its way —
-      a banner above the panel says so, with both counts (owner, 2026-09-17). The point is to know before buying: those units are
-      already coming, and ordering them again doubles the stock. The operator can clear it (X); the dismissal is keyed on the counts,
-      so it stays gone for this visit while nothing changes, and comes back if a Confirm Basket or anyone else changes the numbers.
-      Held in React state, not storage — a fresh visit to the screen should show it again. Not sticky: it is read once on arrival,
-      and the panel's own "waiting to be placed" chip stays for the rest of the sitting.
+OPEN AMAZON ORDERS (a banner 2026-09-17 to 2026-12-04, now the SUPPLIER bar's open-lines part, per supplier and for All — the
+      yellow band above the panel and its dismiss X went with it): whenever Order Status holds ANY Amazon line that hasn't arrived —
+      still to place, or placed and on its way — the screen says so, with both counts (owner, 2026-09-17). The point is to know
+      before buying: those units are already coming, and ordering them again doubles the stock. One line in the sticky panel needs
+      no dismiss, and it re-reads with the list (a Confirm Basket's refresh moves it).
 
 HOT / WARM / SIMMER — the three presets' ON-SCREEN names. Hot and Warm since 2026-09-27 (owner picked them from three sets); they
       were Winners / Potential, and "Winners" collided with the portfolio WINNERS status (Repricing's Status tab). A temperature reads
@@ -237,15 +255,16 @@ import OverstockTag from '@/components/OverstockTag';
 import { Fragment, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MagnifyingGlassIcon, XMarkIcon, ArrowPathIcon, ChevronUpIcon, ChevronDownIcon, FireIcon, SunIcon, SparklesIcon, ArrowTrendingUpIcon, ShoppingCartIcon,
-  FunnelIcon, TrashIcon, ClockIcon, NoSymbolIcon, MinusIcon, PlusIcon, BoltIcon,
+  FunnelIcon, TrashIcon, NoSymbolIcon, MinusIcon, PlusIcon, BoltIcon,
 } from '@heroicons/react/24/outline';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import Image from 'next/image';
 import CopyButton from '@/components/CopyButton';
 import AmazonExport from '@/components/AmazonExport';
 import AmazonListFba from '@/components/AmazonListFba';
+import AmzSupplierBar, { type SupplierChoice } from '@/components/AmzSupplierBar';
 import { prettyPathLabel } from '@/lib/nav';
 import {
   getAmazonOrderList, addOrderLine, allocateAmazonPick, setNoSupplySizes, clearNoSupply, applyAmzPrice, lookupOnAmazon,
@@ -480,6 +499,12 @@ function inSeason(r: AmazonOrderRow, season: Season | null): boolean {
 }
 
 // Birkenstock is ordered separately, in bulk, ~6 months ahead (CLAUDE.md) — never orderable from this per-SKU screen.
+// SUPPLIER match key (see SUPPLIER in the header) — skumap.supplier and orderstatus.supplier hold the same names today; trimmed and
+// upper-cased so a stray space or capital in the legacy column can't split one supplier in two.
+function supplierKey(s: string | null): string {
+  return (s || '').trim().toUpperCase();
+}
+
 function isBirkenstock(r: AmazonOrderRow): boolean {
   return (r.supplier || '').toUpperCase() === 'BIRKENSTOCK';
 }
@@ -1048,44 +1073,47 @@ function AmazonOrderContent() {
   const rankSolid = data?.rank_solid ?? 200000;
   const rankUrgent = data?.rank_urgent ?? 100000;
 
+  // SUPPLIER — see SUPPLIER in the header. The URL is the state (?supplier=Rieker), so the price screen's Back lands on the same
+  // supplier and a link can open on one. null = All suppliers. Everything the screen narrows starts from the supplier's rows.
+  const router = useRouter();
+  const supplier = (searchParams.get('supplier') || '').trim() || null;
+  const inSupplier = useCallback(
+    (r: AmazonOrderRow) => supplier === null || supplierKey(r.supplier) === supplierKey(supplier),
+    [supplier],
+  );
+  const supRows = useMemo(() => rows.filter(inSupplier), [rows, inSupplier]);
+
   // CAN'T GET — sizes of a marked style with nothing on the local shelf are off the screen (supplyHidden; see the header). The chip's
   // number is what it's hiding from the list you'd otherwise see.
   const [supplyOn, setSupplyOn] = useState(true);
-  const supplyHiddenCount = useMemo(() => rows.filter(supplyHidden).length, [rows]);
+  const supplyHiddenCount = useMemo(() => supRows.filter(supplyHidden).length, [supRows]);
   // The rows the screen works within: every SKU, less what you can neither order nor pick. Search and the presets narrow THIS.
   const baseRows = useMemo(
-    () => (supplyOn ? rows.filter((r) => !supplyHidden(r)) : rows),
-    [rows, supplyOn],
+    () => (supplyOn ? supRows.filter((r) => !supplyHidden(r)) : supRows),
+    [supRows, supplyOn],
   );
   // NOT ON AMAZON (owner, 2026-10-16) — stocked sizes with no Amazon listing, kept apart from `rows` so the Hot line, the counts and
   // the presets never see them. A search adds the matching ones under the listed results (see `filtered`), so looking for a style
   // that was never listed finds it rather than "Nothing found". Can't get hides them the same way as listed rows.
   const offRows: AmazonOrderRow[] = data?.off_amazon ?? NO_ROWS;
-  const offBaseRows = useMemo(
-    () => (supplyOn ? offRows.filter((r) => !supplyHidden(r)) : offRows),
-    [offRows, supplyOn],
-  );
+  const offBaseRows = useMemo(() => {
+    const own = offRows.filter(inSupplier);
+    return supplyOn ? own.filter((r) => !supplyHidden(r)) : own;
+  }, [offRows, supplyOn, inSupplier]);
   // ON AMAZON | NOT ON AMAZON | BOTH — see the header. A view, like the presets: never touches the basket.
   const [listing, setListing] = useState<'on' | 'off' | 'both'>('on');
   // What a search can land on — addInclude's "does this term find anything" check has to count the unlisted rows too, or a search for
   // one would throw the steps away as if it had found nothing.
   const searchRows = useMemo(() => [...baseRows, ...offBaseRows], [baseRows, offBaseRows]);
   // Every row the basket can hold a number for — Load basket and Confirm Basket look codes up here, so a pick typed on an unlisted
-  // row is shown and sent like any other.
+  // row is shown and sent like any other. NOT supplier-scoped: Confirm Basket sends every supplier's lines (see SUPPLIER).
   const allRows = useMemo(() => [...rows, ...offRows], [rows, offRows]);
   // Reset has something to do if the Can't get cut was switched off — it's how you get back to it.
   const leftSupply = !supplyOn;
-  // Amazon lines already queued to Order Status and still sitting un-placed — see the UNPLACED BACKLOG note in the header block.
+  // Amazon lines already in Order Status, not arrived — waiting to be placed, or placed and on order. The supplier bar's All line
+  // (see SUPPLIER and OPEN AMAZON ORDERS in the header).
   const toPlace: AmazonOrderToPlace | null = data?.to_place ?? null;
-  // 3 days is the line between "sent it this morning" and "this has been sitting". Under it the indicator is quiet slate and says
-  // no age at all — a "0d" on the day you confirmed the basket reads as a problem where there isn't one.
-  const stale = !!toPlace && toPlace.oldest_days !== null && toPlace.oldest_days >= 3;
-  // OPEN AMAZON ORDERS BANNER — see the header. The signature is what was dismissed; new numbers bring the banner back.
   const onOrder: AmazonOrderOnOrder | null = data?.on_order ?? null;
-  const openUnits = (toPlace?.units ?? 0) + (onOrder?.units ?? 0);
-  const openSig = `${toPlace?.units ?? 0}|${onOrder?.units ?? 0}`;
-  const [dismissedOpenSig, setDismissedOpenSig] = useState<string | null>(null);
-  const showOpenBanner = openUnits > 0 && dismissedOpenSig !== openSig;
   const error = loadError?.message ?? null;
 
   // Committed steps — each Enter/Add stacks another one; multiple of the same kind AND together.
@@ -1292,9 +1320,9 @@ function AmazonOrderContent() {
     // on with no snapshot taken.
     if (ordersOnly) {
       return allRows.filter((r) => r.code === focusedOrderCode
-        || (basketSnapshot
+        || (inSupplier(r) && (basketSnapshot
           ? basketSnapshot.has(r.code)
-          : (Number(qtyByHalf.order[r.code]) || 0) > 0 || (Number(qtyByHalf.pick[r.code]) || 0) > 0));
+          : (Number(qtyByHalf.order[r.code]) || 0) > 0 || (Number(qtyByHalf.pick[r.code]) || 0) > 0)));
     }
     // Everything else narrows the working set: every SKU less what Can't get hides (baseRows, above).
     const incTerms = includes.map((t) => t.toLowerCase());
@@ -1316,7 +1344,7 @@ function AmazonOrderContent() {
     // Ranked: best rank first — it has no sales to sort by, which is the point.
     if (rankedOnly) out = out.filter((r) => isRanked(r, rankSolid)).sort((a, b) => (a.amz_rank ?? 0) - (b.amz_rank ?? 0));
     return unlisted.length > 0 ? [...out, ...unlisted] : out;
-  }, [allRows, baseRows, offBaseRows, listing, seasonFilter, includes, excludes, winnersOnly, potentialOnly, simmerOnly, rankedOnly, ordersOnly, qtyByHalf, basketSnapshot, focusedOrderCode, hotBar, warmMin, rankSolid]);
+  }, [allRows, inSupplier, baseRows, offBaseRows, listing, seasonFilter, includes, excludes, winnersOnly, potentialOnly, simmerOnly, rankedOnly, ordersOnly, qtyByHalf, basketSnapshot, focusedOrderCode, hotBar, warmMin, rankSolid]);
 
   const filtering = includes.length > 0 || excludes.length > 0 || seasonFilter !== null || winnersOnly || potentialOnly || simmerOnly || rankedOnly || ordersOnly || listing !== 'on';
 
@@ -1491,6 +1519,59 @@ function AmazonOrderContent() {
   // A loss-making SKU (isLoss) is NOT blocked here — the operator can still type a manual number and send it; only the Rate Order
   // auto-fill (applyCoverage, below) skips loss-makers on its own (owner, 2026-08-11).
   const rowByCode = useMemo(() => new Map(allRows.map((r) => [r.code, r])), [allRows]);
+
+  // SUPPLIER BAR's list — every supplier with a row on the screen (listed or not), with what the picker shows beside each name:
+  // SKUs on Amazon, 30-day Amazon units (the sort), its order history (server supplier_orders) and what the basket holds for it.
+  const supplierChoices = useMemo<SupplierChoice[]>(() => {
+    const orders = new Map((data?.supplier_orders ?? []).map((o) => [supplierKey(o.supplier), o]));
+    const by = new Map<string, SupplierChoice>();
+    const entry = (r: AmazonOrderRow) => {
+      const k = supplierKey(r.supplier);
+      if (!k) return null;
+      let c = by.get(k);
+      if (!c) { c = { supplier: (r.supplier || '').trim(), skus: 0, sold30: 0, basketUnits: 0, orders: orders.get(k) ?? null }; by.set(k, c); }
+      return c;
+    };
+    for (const r of rows) { const c = entry(r); if (c) { c.skus += 1; c.sold30 += r.units_30d; } }
+    for (const r of offRows) entry(r);
+    for (const half of ['order', 'pick'] as const) {
+      for (const [code, v] of Object.entries(qtyByHalf[half])) {
+        const n = Number(v) || 0;
+        const r = n > 0 ? rowByCode.get(code) : undefined;
+        const c = r ? by.get(supplierKey(r.supplier)) : undefined;
+        if (c) c.basketUnits += n;
+      }
+    }
+    return [...by.values()].sort((a, b) => (b.sold30 - a.sold30) || (b.skus - a.skus) || a.supplier.localeCompare(b.supplier));
+  }, [data, rows, offRows, qtyByHalf, rowByCode]);
+  const supplierTotals = useMemo(() => ({
+    skus: rows.length,
+    sold30: supplierChoices.reduce((n, c) => n + c.sold30, 0),
+    basketUnits: supplierChoices.reduce((n, c) => n + c.basketUnits, 0),
+    toPlace: toPlace?.units ?? 0,
+    toPlaceOldestDays: toPlace?.oldest_days ?? null,
+    onOrder: onOrder?.units ?? 0,
+  }), [rows, supplierChoices, toPlace, onOrder]);
+
+  // Choosing a supplier rewrites only ?supplier= (q / from / back stay). A view change like a preset: the basket is untouched, the
+  // selection goes (it may be rows that just left), and the lit rate goes dark — a fill is a fact about the list it ran on, and
+  // that list has just changed under it (the boxes it filled keep their numbers).
+  function chooseSupplier(next: string | null) {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next) params.set('supplier', next); else params.delete('supplier');
+    const qs = params.toString();
+    router.replace('/amazon-order' + (qs ? '?' + qs : ''), { scroll: false });
+    deselectAll();
+    setCoverageByView(NO_COVERAGE);
+    clearManualOrder();
+  }
+  // A search that comes up empty under one supplier but would find rows under another — the empty state offers All suppliers
+  // rather than leaving "Nothing found" to read as "no such style".
+  const foundElsewhere = useMemo(() => {
+    if (supplier === null || (includes.length === 0 && excludes.length === 0 && seasonFilter === null)) return false;
+    const others = [...rows, ...offRows].filter((r) => !inSupplier(r) && inSeason(r, seasonFilter));
+    return hasSearchMatch(others, includes, excludes);
+  }, [supplier, includes, excludes, seasonFilter, rows, offRows, inSupplier]);
   // One half's worth of sendable rows. A function of the half so the same rules produce both — the only rule that differs between
   // them is the supplier requirement, which is order-only.
   const targetsFor = useCallback((half: BasketHalf) => {
@@ -2133,41 +2214,6 @@ function AmazonOrderContent() {
 
   return (
     <AppShell backHref={backHref} backLabel={backLabel}>
-      {/* OPEN AMAZON ORDERS BANNER — see the header block. */}
-      {showOpenBanner && (
-        <div role="status" className="mb-3 flex items-start justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          <div>
-            <p className="font-semibold">There are Amazon orders already in Order Status</p>
-            <p className="mt-0.5">
-              {toPlace && toPlace.units > 0 && (
-                <>{toPlace.units} unit{toPlace.units === 1 ? '' : 's'} waiting to be placed</>
-              )}
-              {toPlace && toPlace.units > 0 && onOrder && onOrder.units > 0 && ' · '}
-              {onOrder && onOrder.units > 0 && (
-                <>{onOrder.units} unit{onOrder.units === 1 ? '' : 's'} on order with suppliers</>
-              )}
-              {' — check before ordering the same SKUs again. '}
-              <a
-                href={toPlace && toPlace.units > 0 ? '/order-status?stage=place' : '/order-status'}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="font-medium underline underline-offset-2 hover:text-amber-700"
-              >
-                Open Order Status &#8599;
-              </a>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setDismissedOpenSig(openSig)}
-            aria-label="Dismiss"
-            title="Hide"
-            className="shrink-0 rounded p-1 text-amber-700 hover:bg-amber-100"
-          >
-            <XMarkIcon className="h-5 w-5" />
-          </button>
-        </div>
-      )}
       {/* CONTROL PANEL — two bands, one per half of the working loop: row 1 NARROWS the list (search steps, presets, cut/reset),
           row 2 FILLS what's left and SENDS it. It used to be five: search, presets+actions, rate strip, counts, chips — each
           behind its own divider, together eating about 15rem before a single row of data. Folding it to two gives roughly seven
@@ -2177,12 +2223,15 @@ function AmazonOrderContent() {
           scrollbox gone (see panelHeight above) this is what keeps them there, not a nicety (owner request, 2026-08-13 — "too
           much scrolling"). */}
       <div ref={panelRef} className="sticky top-0 z-30 mb-3 rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm">
+        {/* ROW 0 — THE SUPPLIER (owner, 2026-12-04). The frame of the sitting, so it heads the panel; see SUPPLIER in the header
+            and the component's own header for the layout reasoning. */}
+        <AmzSupplierBar choices={supplierChoices} value={supplier} onChange={chooseSupplier} totals={supplierTotals} />
         {/* ROW 1 — NARROW. Everything that decides WHICH rows are on screen, in one band: the two search boxes, the three
             mutually-exclusive presets, then the view actions. The old layout gave search its own full-width row and then put
             Cut/Reset on the right of the preset row, opposite the presets — a left/right split that said nothing true, since both
             halves were doing the same job. The one genuinely different control (the one that writes to the database) now sits in
             row 2 instead of being grouped with them. */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           {/* The search boxes are the least-touched control in a sitting — typed once, then worked against for twenty minutes —
               so they no longer stretch (flex-1) across half the panel, and the stacked labels are gone: the placeholder already
               says what each box is, and the ¬ glyph on the second is the same negation mark its committed chips carry below. */}
@@ -2601,7 +2650,7 @@ function AmazonOrderContent() {
           </div>
         </div>
 
-        {(orderError || sendNote || (toPlace && toPlace.units > 0) || (confirmingPark && selectedRows.length > 0)) && (
+        {(orderError || sendNote || (confirmingPark && selectedRows.length > 0)) && (
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-100 pt-2 text-xs">
             {/* CAN'T GET / RELEASE CONFIRM — here rather than in place of the button, so a whole sentence never wraps row 2. */}
             {confirmingPark && selectedRows.length > 0 && (
@@ -2623,29 +2672,6 @@ function AmazonOrderContent() {
             {orderError && <span className="text-red-600">{orderError}</span>}
             {/* A shortfall is amber, not red: the send worked, the shelf just had less on it than the screen thought. */}
             {sendNote && <span className="text-amber-600">{sendNote}</span>}
-            {/* UNPLACED BACKLOG — see the note above the component. Sits at the end of the strip the send already reports into, so
-                it lands where the eye goes after a Confirm and doesn't cost a row of its own when there's nothing waiting. A link,
-                not a button: placing the order is a different screen and a different sitting, so it opens in a NEW TAB (owner) —
-                a basket half-typed here must survive going to look. Goes straight to ?stage=place, the TO PLACE queue itself. */}
-            {toPlace && toPlace.units > 0 && (
-              <a
-                href="/order-status?stage=place"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Open Order Status"
-                className={
-                  'ml-auto flex items-center gap-1 rounded border px-1.5 py-0.5 font-medium hover:underline '
-                  + (stale ? 'border-amber-200 bg-amber-50 text-amber-700' : 'border-slate-200 bg-slate-50 text-slate-500')
-                }
-              >
-                <ClockIcon className="h-3.5 w-3.5" />
-                {toPlace.units} unit{toPlace.units === 1 ? '' : 's'} waiting to be placed
-                {/* The age is what makes it worth a click rather than just true — but only once it's actually old: on the day it
-                    was sent, "0d" would read as a problem where there isn't one yet. */}
-                {stale && ` · oldest ${toPlace.oldest_days}d`}
-                <span aria-hidden>&#8599;</span>
-              </a>
-            )}
           </div>
         )}
       </div>
@@ -3011,9 +3037,11 @@ function AmazonOrderContent() {
             <div className="px-4 py-6 text-center text-sm text-slate-400">
               {filtered.length === 0
                 // Everything in view is a size Can't get hides — say that, not "nothing".
-                ? (!ordersOnly && supplyOn && supplyHiddenCount > 0 && rows.length === supplyHiddenCount
+                ? (!ordersOnly && supplyOn && supplyHiddenCount > 0 && supRows.length === supplyHiddenCount
                   ? `Everything here is marked Can’t get with nothing to pick — ${supplyHiddenCount} hidden.`
-                  : 'Nothing found.')
+                  : foundElsewhere && !ordersOnly
+                    ? <>Nothing with {supplier} — it’s under another supplier. <button type="button" onClick={() => chooseSupplier(null)} className="text-brand-600 underline">Show all suppliers</button></>
+                    : ordersOnly && supplier ? `Nothing in the basket for ${supplier}.` : 'Nothing found.')
                 : 'Every matching SKU is cut.'}
               {cut.size > 0 && (
                 <> <button type="button" onClick={() => { setCut(new Set()); deselectAll(); }} className="text-brand-600 underline">Restore</button> to bring {cut.size === 1 ? 'it' : 'them'} back.</>

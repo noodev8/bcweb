@@ -187,6 +187,13 @@ export interface AmazonOrderRow {
 export interface AmazonOrderToPlace { units: number; skus: number; suppliers: number; oldest_days: number | null; }
 // Amazon order lines already placed with a supplier and not yet arrived (orderstatus, ordertype 3, arrived=0, orderdate<>'').
 export interface AmazonOrderOnOrder { units: number; skus: number; }
+// Per supplier (server header: supplier_orders) — the supplier bar's "has it been ordered recently". last_* = newest PLACED day
+// (live + archived lines); to_place / on_order = open Amazon lines, the per-supplier split of to_place / on_order above.
+export interface AmazonSupplierOrders {
+  supplier: string;
+  last_placed: string | null; last_days: number | null; last_units: number;   // Amazon (ordertype 3); YYYY-MM-DD, days ago
+  to_place: number; to_place_oldest_days: number | null; on_order: number;
+}
 // Stage 2 drill: header economics + the two evidence datasets. Margin here is NET (price - cost - FBA fee).
 export interface AmzDrillHeader {
   code: string; amz_sku: string; groupid: string; segment: string | null; size: string; title: string | null;
@@ -953,6 +960,7 @@ export function getAmazonOrderList() {
     // Stocked sizes not listed on Amazon (server header: off_amazon) — a search finds them, nothing else reads them.
     off_amazon: AmazonOrderRow[];
     to_place: AmazonOrderToPlace; on_order: AmazonOrderOnOrder;
+    supplier_orders: AmazonSupplierOrders[];
     // The Hot | Warm bars (server utils/portfolio.js). hot_bar = the 30-day profit at the top-20% line of sizes that sold in 30
     // days — Hot is profit_30d >= it; null when nothing sold (Hot empty). warm_min_unit_profit = Warm's unit-profit floor.
     hot_bar: number | null; warm_min_unit_profit: number;
@@ -973,6 +981,8 @@ export function getAmazonOrderList() {
         oldest_days: b.to_place?.oldest_days === null || b.to_place?.oldest_days === undefined ? null : Number(b.to_place.oldest_days),
       },
       on_order: { units: Number(b.on_order?.units) || 0, skus: Number(b.on_order?.skus) || 0 },
+      // Absent (the VPS not yet deployed) reads as "no order on record" for every supplier — the bar still works as a picker.
+      supplier_orders: (b.supplier_orders || []) as AmazonSupplierOrders[],
       hot_bar: b.hot_bar === null || b.hot_bar === undefined ? null : Number(b.hot_bar),
       warm_min_unit_profit: Number(b.warm_min_unit_profit) || 3,
       rank_solid: Number(b.rank_solid) || 200000,

@@ -81,6 +81,18 @@ Purpose: Landing screen for the Amazon Order module — every managed Amazon SKU
          Status" banner (owner, 2026-09-17) — before buying again, the operator should know what is already queued or on its way.
          Same scan, same aggregate, just the placed side of utils/orderStatus.js.
 
+         `supplier_orders` (owner, 2026-12-04 — "a simple way to choose a supplier and know if it has already been ordered recently")
+         is the same question asked PER SUPPLIER, for the page's supplier picker (last ordered, as days ago) and the open-orders
+         line beside the supplier's name. One entry per orderstatus.supplier (the name the line
+         was placed against — it matches skumap.supplier, which is what the page filters rows by):
+           - last_placed / last_units — the newest day an AMAZON order (ordertype 3) with that supplier was placed, and how many
+             units went that day (last_days = days ago, so the page reads no clock). Reads orderstatus AND
+             orderstatus_archive, because an arrived order is archived out of the live table and "ordered recently" must not
+             forget it the moment it lands. Placed day = utils/orderStatus.js → placedDate.
+           - to_place / to_place_oldest_days / on_order — the live table only, Amazon only: `to_place` and `on_order` above, split
+             by supplier (the page sums them for "All suppliers", so the two can't disagree).
+         Order history only goes back to 2026-11-02 (when this screen started writing lines), so "no order on record" is honest.
+
          Order and Pick QUANTITIES have no server field — they are a session-only scratchpad the web page keeps in browser state,
          not persisted. What IS persisted is what the operator CONFIRMS: an Order becomes orderstatus rows (visible here through
          `ord`), a Pick becomes flagged shelf rows (visible here through pick_pending).
@@ -133,6 +145,8 @@ Success Response:
   "no_supply_default_until": "2026-12-27",                                   // what "Can't get it" would set today
   "to_place": { "units": 14, "skus": 6, "suppliers": 2, "oldest_days": 9 },   // Amazon lines queued here but not yet placed
   "on_order": { "units": 20, "skus": 11 },                                    // Amazon lines placed with a supplier, not yet arrived
+  "supplier_orders": [ { "supplier": "Rieker", "last_placed": "2026-12-01", "last_days": 3, "last_units": 14,
+                         "to_place": 3, "to_place_oldest_days": 2, "on_order": 12 } ],   // per supplier — see the header
   "hot_bar": 15.36,                         // Hot = profit_30d >= this among sizes sold in 30d (top 20%); null if nothing sold
   "warm_min_unit_profit": 3,                // Warm = not Hot, unit_profit > this, sold on Amazon in 6 months
   "rank_solid": 200000, "rank_urgent": 100000,   // the Ranked flag's bands (utils/amzRank.js)
@@ -166,7 +180,7 @@ const router = express.Router();
 const { query } = require('../database');
 const { verifyToken } = require('../middleware/verifyToken');
 const { safeNumeric } = require('../utils/sql');
-const { notPlaced, placed } = require('../utils/orderStatus');
+const { notPlaced, placed, placedDate } = require('../utils/orderStatus');
 const { NO_SUPPLY_UNTIL_SQL, noSupplySelectSql, noSupplyJoinSql, noSupplyFields } = require('../utils/noSupply');
 const { HOT_SHARE, WARM_MIN_UNIT_PROFIT } = require('../utils/portfolio');
 const { priceForProfit } = require('../utils/amzProfit');
@@ -415,6 +429,40 @@ router.get('/', async (req, res) => {
 
     const onOrder = { units: Number(p.on_order_units) || 0, skus: Number(p.on_order_skus) || 0 };
 
+    // SUPPLIER ORDERS — see `supplier_orders` in the header. Live + archive for the last order, live only for what is still open.
+    // Dates leave SQL as text (utils/orderStatus.js LANDMINE 3).
+    const sup = await query(`
+      WITH lines AS (
+        SELECT supplier, ordertype, orderdate, createddate, arrived, true AS live FROM orderstatus WHERE ordertype IN (2,3)
+        UNION ALL
+        SELECT supplier, ordertype, orderdate, createddate, arrived, false AS live FROM orderstatus_archive WHERE ordertype IN (2,3)
+      ),
+      d AS (
+        SELECT l.*, ${placedDate('l')} AS placed_on FROM lines l WHERE COALESCE(l.supplier,'') <> ''
+      ),
+      lastamz AS (
+        SELECT supplier, MAX(placed_on) AS last_placed FROM d WHERE ordertype = 3 GROUP BY supplier
+      )
+      SELECT d.supplier,
+             la.last_placed::text AS last_placed, CURRENT_DATE - la.last_placed AS last_days,
+             COUNT(*) FILTER (WHERE d.ordertype = 3 AND d.placed_on = la.last_placed) AS last_units,
+             COUNT(*) FILTER (WHERE d.live AND d.ordertype = 3 AND d.arrived = 0 AND ${notPlaced('d')}) AS to_place,
+             MAX(CURRENT_DATE - d.createddate) FILTER (WHERE d.live AND d.ordertype = 3 AND d.arrived = 0 AND ${notPlaced('d')}) AS to_place_oldest_days,
+             COUNT(*) FILTER (WHERE d.live AND d.ordertype = 3 AND d.arrived = 0 AND ${placed('d')}) AS on_order
+      FROM d
+      LEFT JOIN lastamz la ON la.supplier = d.supplier
+      GROUP BY d.supplier, la.last_placed
+    `);
+    const supplierOrders = sup.rows.map((s) => ({
+      supplier: s.supplier,
+      last_placed: s.last_placed || null,
+      last_units: Number(s.last_units) || 0,
+      last_days: s.last_days === null || s.last_days === undefined ? null : Number(s.last_days),
+      to_place: Number(s.to_place) || 0,
+      to_place_oldest_days: s.to_place_oldest_days === null || s.to_place_oldest_days === undefined ? null : Number(s.to_place_oldest_days),
+      on_order: Number(s.on_order) || 0,
+    }));
+
     // The day a "Can't get it" pressed today would last until — the same expression routes/no-supply-set.js stamps, so the button can
     // name it before anything is written. Its own tiny SELECT, so it is there even on an empty list (as on shopify-order-list.js).
     const pu = await query(`SELECT (${NO_SUPPLY_UNTIL_SQL})::text AS until`);
@@ -432,6 +480,7 @@ router.get('/', async (req, res) => {
 
     return res.json({
       return_code: 'SUCCESS', count: rows.length, no_supply_default_until: parkUntil, to_place: toPlace, on_order: onOrder,
+      supplier_orders: supplierOrders,
       hot_bar: hotBar, warm_min_unit_profit: WARM_MIN_UNIT_PROFIT, rank_solid: RANK_SOLID, rank_urgent: RANK_URGENT,
       rows, off_amazon: offAmazon,
     });
