@@ -59,6 +59,11 @@ On the day: Top 21 -> 38. `topBy` says which way it got in ('year' first, else '
 is the reason. Measured from the FIRST arrival, so for a style delivered in several drops the 90-day share reads low.
 The constants are TOP_* / FAST_* below the requires.
 
+NEXT — ONE STEP DOWN, SAME LOGIC (owner, 2026-12-04: "Top | Next | All"). High / Mid / Low (Kept £200 / £100 / £0) came out: once Top
+moved to profit a pair they no longer meant anything — High was down to 2 styles and Low mixed 34 cash grinders with slow earners.
+Next = not Top, still £3+ kept a pair, and 10-19 pairs Sold 365: styles that earn but sell slower, for the month funds allow. 16 on
+the day. Ships as `next`. Under 10 a year or under £3 a pair is on All only.
+
 THE BANDED MEASURE IS NOW `KEPT` — NET PROFIT LESS AD SPEND (owner, 2026-09-08). THIS REVERSED THE DECISION RECORDED BELOW, AND THE
 OLD REASONING IS KEPT DELIBERATELY so nobody re-argues it from scratch.
 
@@ -139,6 +144,7 @@ Success Response:
       "adSpend": 188,                                         // Google spend over the same 365 days; a real 0 when the style was never advertised
       "top": true,                                            // TOP (above): £3+ kept a pair AND sells (fast, or 20+ a year)
       "topBy": "year",                                        // 'year' | 'fast' | null — which way it got into Top
+      "next": false,                                          // NEXT (above): not Top, £3+ a pair, 10-19 sold a year
       "fast": false,                                          // passed the 90-day share (and £3 a pair), whichever way it is Top
       "keptPerPair": 10.56,                                   // kept / pairs sold in the window; null when kept is null
       "firstArrival": "2026-04-28",                           // first Goods In arrival 365-90 days ago; null if none
@@ -182,6 +188,7 @@ router.use(verifyToken);
 // TOP (owner, 2026-12-04) — see the header. One home for the numbers.
 const TOP_MIN_KEPT_PER_PAIR = 3;    // £ kept a pair after Google: "Our core is £3+", the same line as Amazon
 const TOP_MIN_SOLD_YEAR = 20;       // (b) Sold 365 at or over this sells, however deep it was bought
+const NEXT_MIN_SOLD_YEAR = 10;      // NEXT: £3+ a pair and Sold 365 at or over this (and not Top)
 const FAST_DAYS = 90;               // (a) "Once it lands, I want it gone inside 90 days."
 const FAST_SHARE = 0.8;             //     sold at least 80% of what landed inside those 90 days
 const FAST_MIN_PAIRS = 3;           //     a delivery smaller than this proves nothing
@@ -358,6 +365,7 @@ router.get('/', async (req, res) => {
       const earns = keptPerPair !== null && keptPerPair >= TOP_MIN_KEPT_PER_PAIR;
       const fast = earns && delivered >= FAST_MIN_PAIRS && sold90 >= FAST_SHARE * delivered;
       const topBy = earns && sold365 >= TOP_MIN_SOLD_YEAR ? 'year' : fast ? 'fast' : null;
+      const next = topBy === null && earns && sold365 >= NEXT_MIN_SOLD_YEAR;
       return {
       groupid: r.groupid,
       title: r.title || null,
@@ -375,6 +383,7 @@ router.get('/', async (req, res) => {
       // TOP (see the header). The figures behind it ship too, for the badge's hover.
       top: topBy !== null,
       topBy,
+      next,
       fast,
       keptPerPair,
       firstArrival: r.first_arrival || null,

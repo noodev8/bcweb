@@ -2761,6 +2761,7 @@ export interface BirkStockRow {
   // null from a server that predates the field — the page then falls back to the old Kept >= £300 Top.
   top: boolean | null;
   topBy: 'year' | 'fast' | null;
+  next: boolean | null;          // NEXT: not Top, £3+ a pair, 10-19 sold a year. null from a server that predates it
   fast: boolean;                 // passed the 90-day share at £3+ a pair, whichever way it is Top
   keptPerPair: number | null;    // kept / pairs sold in the 365 days; null when kept is null
   firstArrival: string | null;   // 'YYYY-MM-DD' — first Goods In arrival 365-90 days ago; null if none in that window
@@ -2789,6 +2790,7 @@ export function getBirkStock() {
         ...r,
         top: typeof r.top === 'boolean' ? r.top : null,
         topBy: r.topBy ?? null,
+        next: typeof r.next === 'boolean' ? r.next : null,
         fast: r.fast === true,
         keptPerPair: r.keptPerPair ?? null,
         firstArrival: r.firstArrival ?? null,

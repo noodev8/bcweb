@@ -46,14 +46,15 @@ one above the other without flipping the switch; on Sold it repeats the row abov
 
 KEPT, AND THE PERFORMANCE LEVELS. One money column: what each style KEPT over the last 365 days — its net profit (VAT, cost, payment
 fee, packing, postage and the returns haircut all already out) LESS the Google ad spend that went on it. Four cumulative steps above
-the grid: Top / High / Mid / Low (£300/200/100/0) and All. Its job is to order the sheet, because the buy is made top down against a
+the grid: Top / Next and All (until 2026-12-04 Top / High / Mid / Low on Kept £300/200/100/0 — see TOP below). Its job is to order the sheet, because the buy is made top down against a
 budget: work the top earners, then drop a level and work the next tier. Pressing a level sorts descending, so the list only ever grows
 downwards and the tier already dealt with stays above the new arrivals. The steps wear NAMES rather than the pound figures they stand
-for (owner, 2026-09-05 — see GROSS_LEVELS); the figure is on the button's hover.
+for (owner, 2026-09-05 — see LEVELS); the rule is on the button's hover.
 
 TOP IS £3 A PAIR AND IT SELLS — NOT £300 (owner, 2026-12-04: "do I even care about the £300? I care that it sold inside 90 days with
 a £3 profit. Very much the same as the Amazon order logic"). The server decides Top (`top`): £3+ kept a pair, AND either 80%+ of its
-delivery gone inside 90 days of landing (small buys) or 20+ pairs over the year (big buys). High / Mid / Low stay on Kept, below it. A
+delivery gone inside 90 days of landing (small buys) or 20+ pairs over the year (big buys). NEXT (owner, same day: "Top | Next | All")
+is one step down on the same logic — £3+ a pair, 10-19 a year — and replaced High / Mid / Low, which on Kept no longer meant anything. A
 style in on the 90 days alone is tagged "90d" (figures on the hover) — the only rows where the 90 days is the reason. The Kept sort
 orders by level first, so Top stays one block. Rule and numbers: routes/birk-stock.js (TOP). On the day Top 21 -> 38.
 
@@ -130,45 +131,33 @@ type SortKey = 'groupid' | 'sold365' | 'gross' | 'stock';
 // sort on either of them is to bring the big sellers (or the big piles) to the top.
 const DEFAULT_DIR: Record<SortKey, 'asc' | 'desc'> = { groupid: 'asc', sold365: 'desc', gross: 'desc', stock: 'desc' };
 
-// ---- Gross ------------------------------------------------------------------------------------------------------------------------
-// The threshold bands. 1000 is the owner's own working number (the figure hard-coded in the query this came from); the rest are the
-// steps below it, because the way the screen is used is ONE BAND AT A TIME — order the styles over 1000 against the budget, then drop
-// to 750 and work the next tier. They are steps down, not a scale. On the current book they cut the catalogue 16 / 28 / 46 / 85 of
-// 176, which is why these four and not a finer ladder: each press is a session's worth of work, not a nudge.
-// THE BANDS WEAR NAMES, NOT FIGURES (owner, 2026-09-05). The buttons used to read 1,000 / 750 / 500 / 250, which put four exact
-// pounds-and-pence numbers in the loudest position on the screen and invited them to be read as a line the money actually falls on.
-// They are not that: the column under them is an INDICATION (VAT out, selling expenses in), and its job is to rank. What the operator
-// is doing when he presses one is choosing HOW FAR DOWN THE EARNERS to work today, so the buttons now say that and the threshold that
-// implements it moves to the tooltip and to the chip in the strip below, where it is information rather than a claim to precision.
-//
-// They are cumulative, and the "at least" in the label is what says so: Mid is everything from £500 up, Top included. Named steps down
-// a single ladder read that way naturally; four bare numbers side by side read as four separate buckets.
-// RECALIBRATED FOR KEPT (owner, 2026-09-08). The old ladder was £1000/750/500/250 against GROSS profit, and it cut the book
-// 16/28/46/85 of 176 — one session's work per press, which is the whole design. Kept is a much smaller number (the book's gross is
-// £70,408 and its kept is £15,303), so those same thresholds would have put TWO styles in Top. These four cut it 20/27/49/115, which
-// restores the shape of the ladder rather than the size of its numbers.
-//
-// THE BOTTOM RUNG IS 0, NOT A POSITIVE STEP (owner's call). On a re-order sheet "did not lose money" is a real line, and gross could
-// never draw it — 57 of 172 styles are negative on kept. Low is therefore not "the small earners", it is everything that washed its
-// own face, which is the last question worth asking before a style goes on the order.
-const GROSS_LEVELS: { label: string; min: number }[] = [
-  { label: 'Top', min: 300 },
-  { label: 'High', min: 200 },
-  { label: 'Mid', min: 100 },
-  { label: 'Low', min: 0 },
+// ---- The levels -------------------------------------------------------------------------------------------------------------------
+// TOP | NEXT | ALL (owner, 2026-12-04). The buy is made top down against a budget: work Top, then — the month funds allow — press Next,
+// which keeps Top above it (cumulative, as the old ladder was). Both are the SERVER's call (routes/birk-stock.js, TOP and NEXT): £3+
+// kept a pair, and it sells — Top 20+ a year or 80% gone in 90 days, Next 10-19 a year. They replaced Top / High / Mid / Low on Kept
+// (£300/200/100/0, from 2026-09-08; £1000/750/500/250 on gross before that) — git history has the reasoning for those ladders.
+// THE LEVELS WEAR NAMES (owner, 2026-09-05): the rule is on the hover, not the button face.
+// A server that predates `top` / `next` sends null, and the page falls back to the old Kept lines (Top £300, Next = old Mid £100).
+type Level = 'top' | 'next';
+const LEVELS: { key: Level; label: string; hint: string }[] = [
+  { key: 'top', label: 'Top', hint: 'Top: £3+ a pair, and 20+ sold a year or 80% gone in 90 days (90d)' },
+  { key: 'next', label: 'Next', hint: 'Next: Top, plus £3+ a pair selling 10–19 a year' },
 ];
-
-// TOP IS THE SERVER'S CALL (owner, 2026-12-04): £3+ kept a pair AND it sells (90 days, or 20+ a year) — routes/birk-stock.js. Top's
-// `min` above is now only the FALLBACK for a server that predates `top` (r.top === null): the old Kept >= £300. High / Mid / Low are
-// still Kept, and each takes Top in with it (cumulative, as before). A style over £300 that is not Top (under £3 a pair) reads as High.
 function isTop(r: BirkStockRow): boolean {
-  return r.top ?? (r.kept !== null && r.kept >= GROSS_LEVELS[0].min);
+  return r.top ?? (r.kept !== null && r.kept >= 300);
 }
+function isNext(r: BirkStockRow): boolean {
+  return !isTop(r) && (r.next ?? (r.kept !== null && r.kept >= 100));
+}
+// Rank for the Kept sort: level first, so Top stays one block and Next one block under it; then made money / lost / unknown.
 function levelOf(r: BirkStockRow): number {
   if (isTop(r)) return 0;
-  if (r.kept === null) return GROSS_LEVELS.length + 1;               // unknown sits below the losses, as before
-  const i = GROSS_LEVELS.findIndex((l, idx) => idx > 0 && (r.kept as number) >= l.min);
-  return i === -1 ? GROSS_LEVELS.length : i;                         // GROSS_LEVELS.length = lost money
+  if (isNext(r)) return 1;
+  if (r.kept === null) return 4;
+  return r.kept >= 0 ? 2 : 3;
+}
+function inLevel(r: BirkStockRow, level: Level): boolean {
+  return isTop(r) || (level === 'next' && isNext(r));
 }
 // '2026-06-04' -> '4 Jun 2026' for the fast-seller hover. Split by hand, never new Date(): a bare date parses as local midnight and BST
 // would slide it back a day (CLAUDE.md).
@@ -177,10 +166,6 @@ function ukDate(iso: string | null): string {
   if (!iso) return '?';
   const [y, m, d] = iso.split('-').map(Number);
   return `${d} ${MONTH_ABBR[m - 1]} ${y}`;
-}
-function inLevel(r: BirkStockRow, min: number): boolean {
-  if (isTop(r)) return true;
-  return min !== GROSS_LEVELS[0].min && r.kept !== null && r.kept >= min;
 }
 // ---- Ad-data freshness ------------------------------------------------------------------------------------------------------
 // Kept subtracts ad spend up to the last day we hold, while the profit half is live to today, so the figure ALWAYS reads high by
@@ -364,11 +349,14 @@ export default function BirkenstockPage() {
   const [contains, setContains] = useState('');
   const [notContains, setNotContains] = useState('');
   const [steps, setSteps] = useState<FilterStep[]>([]);
-  const [mode, setMode] = useState<Mode>('live');
-  const [sortKey, setSortKey] = useState<SortKey>('groupid');
-  // The gross threshold: one of the bands, or null for no threshold at all.
-  const [minGross, setMinGross] = useState<number | null>(null);
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+  // OPENS ON TOP AND FULL (owner, 2026-12-04): the screen is opened to work the order, so it lands on the list to order from (Top,
+  // sorted as pressing Top sorts it) and on FULL stock — what is held plus what is still to come — so nothing on its way is re-ordered.
+  // Reset still goes to the whole catalogue (All) and leaves the mode alone.
+  const [mode, setMode] = useState<Mode>('full');
+  const [sortKey, setSortKey] = useState<SortKey>('gross');
+  // The level: Top or Next, or null for All.
+  const [level, setLevel] = useState<Level | null>('top');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   // THE PLANNER — which style's month breakdown is open, or null. ONE AT A TIME (owner's gesture is "I choose a line"): opening a
   // second closes the first, so the sheet never fills with panels and the row you are reading always has the grid around it.
@@ -478,14 +466,14 @@ export default function BirkenstockPage() {
     //   ALL           -> you are LOOKING at the sheet — the full picture of the brand, what is parked included. Nothing is hidden.
     // So the same row is present or absent depending on which of those two things you are doing, which is right: the park is a
     // statement about the working list, not about the style. It also means nothing can be lost behind it — press All and it is there.
-    if (minGross !== null) {
-      out = out.filter((r) => inLevel(r, minGross) && !isParked(r, today));
+    if (level !== null) {
+      out = out.filter((r) => inLevel(r, level) && !isParked(r, today));
     }
     // Cut LAST, so the "N cut" count below counts rows the operator actually pushed out of THIS view rather than rows a text step, a
     // profit band or a park had already removed for him.
     if (cut.size > 0) out = out.filter((r) => !cut.has(r.groupid));
     return out;
-  }, [indexed, steps, minGross, cut, today]);
+  }, [indexed, steps, level, cut, today]);
 
   // Sort what is on screen. groupid is the stable tie-break (always ascending) so equal rows keep a fixed order instead of jittering.
   // Sorting on `stock` follows the MODE — sort by what you are looking at, or the order stops matching the numbers under it.
@@ -523,8 +511,8 @@ export default function BirkenstockPage() {
   // Set (or clear) the threshold. Applied on the press, not on Find — there is nothing to commit, it is one setting with one current
   // value. Picking a band also swings the sort to gross, highest first: a budget is spent from the top down, so the list has to arrive
   // in that order. Clearing it leaves the sort alone — by then the operator is working the list and re-sorting under them is rude.
-  const applyGross = useCallback((v: number | null) => {
-    setMinGross(v);
+  const applyGross = useCallback((v: Level | null) => {
+    setLevel(v);
     clearMarks();
     if (v === null) return;
     setSortKey('gross');
@@ -624,12 +612,19 @@ export default function BirkenstockPage() {
   }
 
   // ENTER commits whatever is in both boxes at once.
-  function onFind(e: React.FormEvent) {
+  function onFind(e: React.SyntheticEvent) {
     e.preventDefault();
     const next: FilterStep[] = [];
     if (contains.trim()) next.push({ op: 'has', term: contains.trim() });
     if (notContains.trim()) next.push({ op: 'not', term: notContains.trim() });
     commitSteps(next);
+  }
+
+  // ENTER IS CAUGHT ON EACH BOX (owner, 2026-12-04 — "work on pressing enter and not just tab"). The form's own Enter-submits never
+  // fired: a browser submits on Enter only when the form has a submit button or a single text box, and this one has two boxes and lost
+  // its Find button on 2026-09-05. So each box handles Enter itself rather than leaning on the form.
+  function onBoxKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') onFind(e);
   }
 
   // Leaving a box commits that box alone — tab, click into the grid, click Reset, alt-tab away. A term typed and left behind is a
@@ -638,13 +633,13 @@ export default function BirkenstockPage() {
     if (value.trim()) commitSteps([{ op, term: value.trim() }]);
   }
 
-  // Reset = the whole catalogue again, sorted as it opens, AND a fresh read from the DB (as in PowerBuilder). The mode is view state
+  // Reset = the whole catalogue again (All, by groupid), AND a fresh read from the DB (as in PowerBuilder). The mode is view state
   // the operator has chosen deliberately, so it deliberately survives.
   function onReset() {
     setSteps([]);
     setContains('');
     setNotContains('');
-    setMinGross(null);
+    setLevel(null);
     setSortKey('groupid');
     setSortDir('asc');
     setPlanned(null);
@@ -683,6 +678,7 @@ export default function BirkenstockPage() {
                   value={contains}
                   onChange={(e) => setContains(e.target.value.toUpperCase())}
                   onBlur={(e) => commitBox('has', e.target.value)}
+                  onKeyDown={onBoxKey}
                   autoFocus
                   placeholder="e.g. ARIZONA"
                   className="w-full rounded-md border border-slate-300 py-2 pl-10 pr-3 text-sm uppercase placeholder:normal-case focus:border-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-300"
@@ -695,16 +691,17 @@ export default function BirkenstockPage() {
                 value={notContains}
                 onChange={(e) => setNotContains(e.target.value.toUpperCase())}
                 onBlur={(e) => commitBox('not', e.target.value)}
+                onKeyDown={onBoxKey}
                 placeholder="e.g. EVA"
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm uppercase placeholder:normal-case focus:border-slate-400 focus:outline-none focus:ring-1 focus:ring-slate-300"
               />
             </div>
             {/* ---- The profit level ---------------------------------------------------------------------------------------------
-                THE BEST SELLERS FIRST, THEN DOWNWARDS (owner, 2026-09-04). Four fixed steps and no free entry — what is being chosen
+                THE BEST SELLERS FIRST, THEN DOWNWARDS (owner, 2026-09-04). Fixed steps (Top, Next since 2026-12-04) and no free entry — what is being chosen
                 is a BUDGET TIER, not a search term: press Top and the sheet becomes the styles worth ordering first, spend against it,
-                press High and the tier just done stays above the new arrivals (the sort is Kept-descending, so the list only ever
+                press Next and the tier just done stays above the new arrivals (the sort is level, then Kept, so the list only ever
                 grows downwards). The free-entry box that was here first came out at the owner's call (2026-09-04), and the pound
-                figures on the buttons followed it out a day later for the same reason — see GROSS_LEVELS, which also records why the
+                figures on the buttons followed it out a day later for the same reason — see LEVELS, which also records why the
                 thresholds moved when the column became Kept.
                 It sits in the same row as the text boxes because narrowing to a model and narrowing to a level are the same gesture
                 and get combined constantly.
@@ -719,20 +716,14 @@ export default function BirkenstockPage() {
                   includes the ones above it. */}
               <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-slate-500">Performance</label>
               <div className="inline-flex rounded-md bg-slate-100 p-1">
-                {GROSS_LEVELS.map((l) => (
+                {LEVELS.map((l) => (
                   <button
-                    key={l.min}
+                    key={l.key}
                     type="button"
-                    onClick={() => applyGross(l.min)}
-                    title={
-                      l.min === 0
-                        ? `${l.label} and above: styles that KEPT anything at all over the last 365 days — net profit after their own Google ad spend. Everything below this line lost money once advertising is charged to it.`
-                        : l.min === GROSS_LEVELS[0].min
-                          ? `${l.label}: styles that keep £3 or more a pair after Google AND sell — 80%+ of a delivery gone inside 90 days of landing (marked 90d), or 20+ pairs over the last 365 days`
-                          : `${l.label} and above: styles that kept at least £${money(l.min)} over the last 365 days — net profit after their own Google ad spend`
-                    }
+                    onClick={() => applyGross(l.key)}
+                    title={l.hint}
                     className={`rounded px-3 py-1.5 text-sm font-medium ${
-                      minGross === l.min ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800'
+                      level === l.key ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800'
                     }`}
                   >
                     {l.label}
@@ -743,7 +734,7 @@ export default function BirkenstockPage() {
                   onClick={() => applyGross(null)}
                   title="Every style, whatever it has made — and parked styles come back into the list"
                   className={`rounded px-3 py-1.5 text-sm font-medium ${
-                    minGross === null ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800'
+                    level === null ? 'bg-white text-slate-900 shadow-sm ring-1 ring-slate-200' : 'text-slate-500 hover:text-slate-800'
                   }`}
                 >
                   All
@@ -900,7 +891,7 @@ export default function BirkenstockPage() {
            what emptied it. A hand-cut list is emptied by the operator and Reset is the way back; an over-narrow search is emptied by
            the terms, and the next Find starts fresh anyway. */
         <div className="rounded-lg border border-slate-200 bg-white py-16 text-center text-sm text-slate-400 shadow-sm">
-          No styles match{cut.size > 0 || steps.length > 0 || minGross !== null ? ' — press Reset for the whole list again' : ''}.
+          No styles match{cut.size > 0 || steps.length > 0 || level !== null ? ' — press Reset for the whole list again' : ''}.
         </div>
       ) : (
         // UNDERSCORES IN THE calc(), and they are not optional: Tailwind turns `_` into a space, and `calc(100vh-23rem)` without them
@@ -951,6 +942,7 @@ export default function BirkenstockPage() {
                   to be, on the one row of the grid that is repeated at the top of every screenful. */}
               {/* Kept: 92px, not 84 (2026-12-04) — room for the "90d" fast-seller tag beside the figure; Style gives up the 8px. */}
               <col className="w-[92px]" />
+              <col className="w-[72px]" />
               <col className="w-[88px]" />
               <col className="w-[88px]" />
               {/* 30px, not 32: two digits at text-sm are ~17px, so 30 holds any quantity this grid can show with room either side,
@@ -968,6 +960,11 @@ export default function BirkenstockPage() {
                   Style
                 </th>
                 <SortTh label="Kept" colKey="gross" align="right" sortKey={sortKey} sortDir={sortDir} onSort={onSort} />
+                {/* PER PAIR (owner, 2026-12-04 — "I will need to know profit a pair ... for all of them"): Top's £3 line is per pair,
+                    so the figure it is judged on sits beside Kept on every row. Not a sort key — Kept's sort already orders Top. */}
+                <th className={`sticky top-0 z-10 whitespace-nowrap bg-slate-100 px-2 py-2 text-right text-xs font-semibold uppercase tracking-wide text-slate-500 ${HEAD_RULE}`}>
+                  <span className="pr-1.5">Profit</span>
+                </th>
                 <SortTh label="Sold 365" colKey="sold365" align="right" sortKey={sortKey} sortDir={sortDir} onSort={onSort} />
                 <SortTh label="Stock" colKey="stock" align="right" pad={STOCK_PAD} sortKey={sortKey} sortDir={sortDir} onSort={onSort} />
                 {sizeCols.map((sz, i) => (
@@ -1042,10 +1039,8 @@ export default function BirkenstockPage() {
                           // Two counts, said separately (owner, 2026-12-04 — "sold 24 of the 16, how can they sell more?"): the
                           // sales are every pair of the style, so stock already on the shelf when the delivery landed sells too.
                           title={
-                            `Fast seller — in Top. ${r.delivered} pairs landed from ${ukDate(r.firstArrival)}; ` +
-                            `${r.sold90} pairs sold in the 90 days after` +
-                            (r.sold90 > r.delivered ? ' (more than landed — stock already on the shelf sold too)' : '') +
-                            `. Keeps £${r.keptPerPair?.toFixed(2)} a pair after Google.`
+                            `${r.delivered} landed ${ukDate(r.firstArrival)}, ${r.sold90} sold in 90 days` +
+                            (r.sold90 > r.delivered ? ' (older stock too)' : '')
                           }
                         >
                           90d
@@ -1061,6 +1056,14 @@ export default function BirkenstockPage() {
                         }
                       >
                         {r.kept === null ? <span className="text-slate-300">—</span> : money(r.kept)}
+                      </span>
+                    </td>
+                    <td className="px-2 py-1.5 text-right tabular-nums text-slate-500">
+                      <span
+                        className={`inline-block px-1.5 ${r.keptPerPair !== null && r.keptPerPair < 0 ? 'font-medium text-red-600' : ''}`}
+                        title={r.keptPerPair === null ? undefined : 'Kept ÷ pairs sold, 365 days. Top needs £3+'}
+                      >
+                        {r.keptPerPair === null ? <span className="text-slate-300">—</span> : r.keptPerPair.toFixed(2)}
                       </span>
                     </td>
                     {/* EVERY figure in these two columns carries the SAME px-1.5 inset — the plain ones as well as the one inside a
@@ -1117,6 +1120,7 @@ export default function BirkenstockPage() {
                       <td className="truncate px-2 py-1 text-xs font-semibold text-sky-700">Last 365 days</td>
                       <td className="px-2 py-1" />
                       <td className="px-2 py-1" />
+                      <td className="px-2 py-1" />
                       <td className={`${STOCK_PAD} py-1`} />
                       {sizeCols.map((sz, i) => {
                         const q = sz in r.liveSizes ? (r.soldSizes ?? {})[sz] || 0 : 0;
@@ -1133,12 +1137,12 @@ export default function BirkenstockPage() {
                   )}
                   {open && plannerBusy && plannerMonths.length === 0 && (
                     <tr className="[&>td]:border-b [&>td]:border-slate-100 bg-slate-50">
-                      <td colSpan={5 + sizeCols.length} className="px-8 py-2 text-xs text-slate-400">Loading…</td>
+                      <td colSpan={6 + sizeCols.length} className="px-8 py-2 text-xs text-slate-400">Loading…</td>
                     </tr>
                   )}
                   {open && !plannerBusy && plannerMonths.length === 0 && (
                     <tr className="[&>td]:border-b [&>td]:border-slate-100 bg-slate-50">
-                      <td colSpan={5 + sizeCols.length} className="px-8 py-2 text-xs text-slate-500">
+                      <td colSpan={6 + sizeCols.length} className="px-8 py-2 text-xs text-slate-500">
                         Nothing still to come — no outstanding Birkenstock order for this style.
                       </td>
                     </tr>
@@ -1147,6 +1151,7 @@ export default function BirkenstockPage() {
                     <tr key={m.due} className="[&>td]:border-b [&>td]:border-slate-100 bg-slate-50 text-slate-600">
                       <td className="px-2 py-1 text-right text-[11px] uppercase tracking-wide text-slate-400">Due</td>
                       <td className="truncate px-2 py-1 text-xs text-slate-400">{monthLabel(m.due)}</td>
+                      <td className="px-2 py-1" />
                       <td className="px-2 py-1" />
                       <td className="px-2 py-1" />
                       {/* The month's total sits under STOCK, the column it ADDS TO — and so it is drawn in LIVE only (owner,
