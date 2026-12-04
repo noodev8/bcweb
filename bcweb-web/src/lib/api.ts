@@ -2756,6 +2756,13 @@ export interface BirkStockRow {
   // no sales in the window or an unusable cost, never 0. Legitimately NEGATIVE: 57 of 172 styles are, and that is the finding.
   kept: number | null;
   adSpend: number;               // Google spend over the same 365 days. A real 0 when the style was never advertised — never estimated.
+  // THE FAST SELLER (owner, 2026-12-04 — routes/birk-stock.js holds the rule): sold 80%+ of its delivery inside 90 days of landing AND
+  // keeps £3+ a pair. The page puts it in Top whatever its Kept. False from a server that predates the field.
+  fast: boolean;
+  keptPerPair: number | null;    // kept / pairs sold in the 365 days; null when kept is null
+  firstArrival: string | null;   // 'YYYY-MM-DD' — first Goods In arrival 365-90 days ago; null if none in that window
+  delivered: number;             // pairs landed in that window
+  sold90: number;                // net pairs sold in the 90 days from firstArrival
   live: number;                  // FREE local units, all sizes — on the shelf, sellable now
   incoming: number;              // still to arrive on the Birkenstock order book (requested - arrived)
   liveSizes: Record<string, number>;      // {size: units} for EVERY size the style carries (0 = none)
@@ -2777,6 +2784,11 @@ export function getBirkStock() {
       // Default both maps per row so the grid never guards for a missing map.
       rows: ((b.rows as BirkStockRow[]) || []).map((r) => ({
         ...r,
+        fast: r.fast === true,
+        keptPerPair: r.keptPerPair ?? null,
+        firstArrival: r.firstArrival ?? null,
+        delivered: r.delivered ?? 0,
+        sold90: r.sold90 ?? 0,
         liveSizes: r.liveSizes || {},
         incomingSizes: r.incomingSizes || {},
       })),

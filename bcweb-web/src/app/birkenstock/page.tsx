@@ -51,6 +51,11 @@ budget: work the top earners, then drop a level and work the next tier. Pressing
 downwards and the tier already dealt with stays above the new arrivals. The steps wear NAMES rather than the pound figures they stand
 for (owner, 2026-09-05 — see GROSS_LEVELS); the figure is on the button's hover.
 
+THE FAST SELLER IS TOP (owner, 2026-12-04). Kept is capped by the size of the buy, so a small first order that sold straight away could
+never reach Top and never got re-bought. A style that sold 80%+ of its delivery inside 90 days of landing AND keeps £3+ a pair is in
+Top whatever its Kept (tagged "90d", figures on the hover). The Kept sort orders by level first, so those rows stay inside the Top block.
+Rule and numbers: routes/birk-stock.js (FAST SELLER). It moved 8 styles in on the day, 21 -> 29.
+
 WHY KEPT AND NOT GROSS (owner, 2026-09-08). This column was gross profit — price ex VAT minus cost, times units — chosen because
 selling expenses are near-flat per unit and would have shifted every row by about the same amount. Advertising is not like that: over
 the last 365 days it is 32% of this book's gross, and it runs from nothing on one style to 38% of gross on another. A style could
@@ -151,6 +156,20 @@ const GROSS_LEVELS: { label: string; min: number }[] = [
   { label: 'Mid', min: 100 },
   { label: 'Low', min: 0 },
 ];
+
+// THE FAST SELLER IS TOP (owner, 2026-12-04). Kept is capped by how many pairs were bought, so a small first buy that sold straight away
+// could never reach £300 and never came back onto the order. A style the server flags `fast` — 80%+ of its delivery sold inside 90 days
+// of landing, AND £3+ kept a pair (no cash grinders) — sits in Top whatever its Kept, so it is in every level and sorts with Top.
+// The rule and its numbers live in routes/birk-stock.js; the page only places the row.
+function levelOf(r: BirkStockRow): number {
+  if (r.fast) return 0;
+  if (r.kept === null) return GROSS_LEVELS.length + 1;               // unknown sits below the losses, as before
+  const i = GROSS_LEVELS.findIndex((l) => (r.kept as number) >= l.min);
+  return i === -1 ? GROSS_LEVELS.length : i;                         // GROSS_LEVELS.length = lost money
+}
+function inLevel(r: BirkStockRow, min: number): boolean {
+  return r.fast || (r.kept !== null && r.kept >= min);
+}
 // ---- Ad-data freshness ------------------------------------------------------------------------------------------------------
 // Kept subtracts ad spend up to the last day we hold, while the profit half is live to today, so the figure ALWAYS reads high by
 // roughly this many days of spend — never low. At the normal 2-3 day lag that is ~2% of the book and immaterial; by 30 days it is
@@ -448,7 +467,7 @@ export default function BirkenstockPage() {
     // So the same row is present or absent depending on which of those two things you are doing, which is right: the park is a
     // statement about the working list, not about the style. It also means nothing can be lost behind it — press All and it is there.
     if (minGross !== null) {
-      out = out.filter((r) => r.kept !== null && r.kept >= minGross && !isParked(r, today));
+      out = out.filter((r) => inLevel(r, minGross) && !isParked(r, today));
     }
     // Cut LAST, so the "N cut" count below counts rows the operator actually pushed out of THIS view rather than rows a text step, a
     // profit band or a park had already removed for him.
@@ -467,7 +486,12 @@ export default function BirkenstockPage() {
       // An unknown profit sorts as the lowest there is, so the styles with no answer sit at the bottom of the descending sort the
       // operator actually uses, rather than floating to the top of it as a 0 would if the two were conflated. It also has to sit below
       // the styles that genuinely made a loss, which are real rows and are not unknowns.
-      else if (sortKey === 'gross') d = (a.kept ?? Number.NEGATIVE_INFINITY) - (b.kept ?? Number.NEGATIVE_INFINITY);
+      // LEVEL FIRST, then Kept (2026-12-04): a fast seller is Top on a small Kept, and sorting on Kept alone would drop it under High
+      // and Mid rows — breaking "the tier already dealt with stays above the new arrivals". Within a level it is plain Kept.
+      else if (sortKey === 'gross') {
+        d = levelOf(b) - levelOf(a);
+        if (d === 0) d = (a.kept ?? Number.NEGATIVE_INFINITY) - (b.kept ?? Number.NEGATIVE_INFINITY);
+      }
       else d = stockOf(a, mode) - stockOf(b, mode);
       // Two null-Kept rows both yield -Infinity and -Infinity - -Infinity is NaN, which does not merely mis-order that pair — it
       // makes the comparator inconsistent and lets sort() scramble unrelated rows. Same fix as the Google Ads grid.
@@ -692,7 +716,7 @@ export default function BirkenstockPage() {
                       l.min === 0
                         ? `${l.label} and above: styles that KEPT anything at all over the last 365 days — net profit after their own Google ad spend. Everything below this line lost money once advertising is charged to it.`
                         : l.min === GROSS_LEVELS[0].min
-                          ? `${l.label}: styles that kept at least £${money(l.min)} over the last 365 days — net profit after their own Google ad spend`
+                          ? `${l.label}: styles that kept at least £${money(l.min)} over the last 365 days — net profit after their own Google ad spend — plus the fast sellers (marked 90d): 80%+ of a delivery gone inside 90 days of landing, at £3+ kept a pair`
                           : `${l.label} and above: styles that kept at least £${money(l.min)} over the last 365 days — net profit after their own Google ad spend`
                     }
                     className={`rounded px-3 py-1.5 text-sm font-medium ${
@@ -913,7 +937,8 @@ export default function BirkenstockPage() {
               <col />
               {/* 88px, not 72: "Sold 365" was wrapping onto two lines and standing the whole heading row a line taller than it needs
                   to be, on the one row of the grid that is repeated at the top of every screenful. */}
-              <col className="w-[84px]" />
+              {/* Kept: 92px, not 84 (2026-12-04) — room for the "90d" fast-seller tag beside the figure; Style gives up the 8px. */}
+              <col className="w-[92px]" />
               <col className="w-[88px]" />
               <col className="w-[88px]" />
               {/* 30px, not 32: two digits at text-sm are ~17px, so 30 holds any quantity this grid can show with room either side,
@@ -994,7 +1019,20 @@ export default function BirkenstockPage() {
                         Drawn as an INDICATION — lighter than Sold 365 and Stock, which are counted units.
                         A dash is no sales in the window or a cost we could not read; it is not a zero. A NEGATIVE is real and is the
                         point of the column — 57 of 172 styles are — so it is drawn in red to separate "kept little" from "lost". */}
-                    <td className="px-2 py-1.5 text-right tabular-nums text-slate-500">
+                    <td className="whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-slate-500">
+                      {/* THE FAST SELLER TAG (2026-12-04): says why a row with a small Kept is sitting in Top. A small quiet tag, not a
+                          colour (colour restraint); the figures behind it are on the hover. */}
+                      {r.fast && (
+                        <span
+                          className="mr-1 rounded border border-slate-300 px-1 text-[10px] font-medium text-slate-600"
+                          title={
+                            `Fast seller — in Top: sold ${r.sold90} of the ${r.delivered} pairs that landed from ${r.firstArrival} ` +
+                            `within 90 days, and keeps £${r.keptPerPair?.toFixed(2)} a pair after Google.`
+                          }
+                        >
+                          90d
+                        </span>
+                      )}
                       <span
                         className={`inline-block px-1.5 ${r.kept !== null && r.kept < 0 ? 'font-medium text-red-600' : ''}`}
                         title={

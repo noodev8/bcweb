@@ -40,6 +40,18 @@ DEFINITIONS (owner, 2026-09-04 — reconciled cell-by-cell against the legacy sc
   - Kept         = the style's NET profit over the same 365 days, less the Google spend that went on it. The banded measure. See the
                    block below for why it replaced gross profit on 2026-09-08.
 
+THE FAST SELLER — THE SECOND WAY INTO TOP (owner, 2026-12-04). Kept is capped by how many pairs were bought: a style bought 12 deep can
+never keep £300 however fast it went, so the styles proving themselves on a small first buy never reached Top and never got re-bought.
+A style is a fast seller, and the screen puts it in Top whatever its Kept, when BOTH hold:
+  - its delivery SOLD THROUGH: of what landed through Goods In between 365 and 90 days ago, at least 80% sold (net, every channel)
+    in the 90 days from the first of those arrivals ("once it lands, I want it gone inside 90 days"), on a delivery of 3+ pairs;
+  - it EARNS: Kept per pair (Kept / pairs sold in the same 365 days) is at least £3 — the core line, the same as Amazon's. "No point
+    rebuying a low profit cash grinder": on 2026-12-04, 18 styles sold through, and 10 of them kept under £3 a pair.
+On the day it moved 8 styles into Top (21 -> 29). Measured from the FIRST arrival, so a later drop in the same window has had less time;
+for a big style delivered in several drops that reads low, which is why this is an entry test and not a quantity rule. Today's Top styles
+mostly FAIL the 90-day share (BEND sold 25% of 120) — they are in Top on Kept; for them 90 days is a question of how many, still open.
+The constants are FAST_* below the requires; the flag ships as `fast`, and the band itself is drawn by the page (GROSS_LEVELS).
+
 THE BANDED MEASURE IS NOW `KEPT` — NET PROFIT LESS AD SPEND (owner, 2026-09-08). THIS REVERSED THE DECISION RECORDED BELOW, AND THE
 OLD REASONING IS KEPT DELIBERATELY so nobody re-argues it from scratch.
 
@@ -118,6 +130,11 @@ Success Response:
       "kept": 412,                                            // THE BANDED MEASURE: 365-day net profit less this style's Google spend,
                                                               // whole pounds. null if there are no sales in the window or the cost is junk
       "adSpend": 188,                                         // Google spend over the same 365 days; a real 0 when the style was never advertised
+      "fast": false,                                          // THE FAST SELLER (above): in Top whatever its Kept
+      "keptPerPair": 10.56,                                   // kept / pairs sold in the window; null when kept is null
+      "firstArrival": "2026-04-28",                           // first Goods In arrival 365-90 days ago; null if none
+      "delivered": 90,                                        // pairs landed in that window, from firstArrival
+      "sold90": 55,                                           // net pairs sold in the 90 days from firstArrival
       "gross": 1150,                                          // 365-day GROSS profit ex VAT. Still returned, NO LONGER RENDERED (owner,
                                                               // 2026-09-08): it is the legacy figure this screen was built on and the
                                                               // arithmetic is documented above, so it is kept as one ROUND() over data
@@ -152,6 +169,12 @@ const { safeNumeric } = require('../utils/sql');
 const logger = require('../utils/logger');
 
 router.use(verifyToken);
+
+// THE FAST SELLER (owner, 2026-12-04) — see the header. One home for the four numbers.
+const FAST_DAYS = 90;               // "Once it lands, I want it gone inside 90 days."
+const FAST_SHARE = 0.8;             // sold at least 80% of what landed inside those 90 days
+const FAST_MIN_PAIRS = 3;           // a delivery smaller than this proves nothing
+const FAST_MIN_KEPT_PER_PAIR = 3;   // £ kept a pair after Google: "Our core is £3+", the same line as Amazon
 
 router.get('/', async (req, res) => {
   try {
@@ -229,6 +252,23 @@ router.get('/', async (req, res) => {
           AND s.solddate >= CURRENT_DATE - 365
         GROUP BY s.groupid
       ),
+      delivery AS (
+        -- THE 90-DAY TEST (see FAST SELLER in the header): what landed through Goods In between 365 and 90 days ago, from the first of
+        -- those arrivals. A delivery under 90 days old has not had its 90 days yet, so it is not judged.
+        SELECT i.groupid, MIN(i.arrival_date) AS first_arrival, SUM(GREATEST(i.quantity_added, 0)) AS delivered
+        FROM incoming_stock i
+        JOIN styles st ON st.groupid = i.groupid
+        WHERE i.arrival_date >= CURRENT_DATE - 365 AND i.arrival_date < CURRENT_DATE - ${FAST_DAYS}
+        GROUP BY i.groupid
+      ),
+      sold90 AS (
+        -- Net pairs sold (returns booked against it, every channel) in the 90 days from that first arrival.
+        SELECT d.groupid,
+               COALESCE(SUM(x.qty) FILTER (WHERE x.solddate >= d.first_arrival AND x.solddate < d.first_arrival + ${FAST_DAYS}), 0) AS units
+        FROM delivery d
+        LEFT JOIN sales x ON x.groupid = d.groupid
+        GROUP BY d.groupid
+      ),
       ads AS (
         -- Google spend over the SAME 365 days. Verified coverage before this was built: google_product_daily runs from 2025-08-01
         -- unbroken, so the window is fully covered rather than silently part-measured.
@@ -270,6 +310,10 @@ router.get('/', async (req, res) => {
              -- never satisfies a threshold. A style with sales but no ad spend is a real 0 deduction, not a null.
              ROUND(perf.net_profit - COALESCE(a.spend, 0), 0)         AS kept,
              ROUND(COALESCE(a.spend, 0), 0)                           AS ad_spend,
+             perf.units                                               AS pairs,
+             to_char(dl.first_arrival, 'YYYY-MM-DD')                  AS first_arrival,
+             dl.delivered                                             AS delivered,
+             s90.units                                                AS sold90,
              COALESCE(grid.live_units, 0)               AS live_units,
              COALESCE(grid.incoming_units, 0)           AS incoming_units,
              COALESCE(grid.live_sizes, '{}'::jsonb)     AS live_sizes,
@@ -280,6 +324,8 @@ router.get('/', async (req, res) => {
       LEFT JOIN sold ON sold.groupid = st.groupid
       LEFT JOIN perf ON perf.groupid = st.groupid
       LEFT JOIN ads  a  ON a.groupid   = st.groupid
+      LEFT JOIN delivery dl ON dl.groupid = st.groupid
+      LEFT JOIN sold90 s90  ON s90.groupid = st.groupid
       ORDER BY st.title NULLS LAST, st.groupid
     `);
 
@@ -291,7 +337,16 @@ router.get('/', async (req, res) => {
       return out;
     };
 
-    const rows = result.rows.map((r) => ({
+    const rows = result.rows.map((r) => {
+      const kept = r.kept === null || r.kept === undefined ? null : Number(r.kept);
+      const pairs = Number(r.pairs) || 0;
+      const delivered = Number(r.delivered) || 0;
+      const sold90 = Number(r.sold90) || 0;
+      // Kept per pair: whole-pound kept over the pairs it came from, to the penny. null when there is no kept to divide.
+      const keptPerPair = kept !== null && pairs > 0 ? Math.round((kept / pairs) * 100) / 100 : null;
+      const fast = delivered >= FAST_MIN_PAIRS && sold90 >= FAST_SHARE * delivered
+        && keptPerPair !== null && keptPerPair >= FAST_MIN_KEPT_PER_PAIR;
+      return {
       groupid: r.groupid,
       title: r.title || null,
       segment: r.segment || null,
@@ -303,14 +358,21 @@ router.get('/', async (req, res) => {
       // confident zero, which on a threshold screen means the row quietly fails every "over 1000" test for the wrong reason.
       gross: r.gross === null || r.gross === undefined ? null : Number(r.gross),
       // Same null discipline as gross, and for the same reason — see the note above it.
-      kept: r.kept === null || r.kept === undefined ? null : Number(r.kept),
+      kept,
       adSpend: Number(r.ad_spend) || 0,
+      // THE FAST SELLER (see the header): in Top on the screen whatever its Kept. The figures behind it ship too, for the tooltip.
+      fast,
+      keptPerPair,
+      firstArrival: r.first_arrival || null,
+      delivered,
+      sold90,
       live: Number(r.live_units) || 0,
       incoming: Number(r.incoming_units) || 0,
       liveSizes: toIntMap(r.live_sizes),
       incomingSizes: toIntMap(r.incoming_sizes),
       soldSizes: toIntMap(r.sold_sizes),
-    }));
+      };
+    });
 
     // ---- AD DATA FRESHNESS — a dead-feed alarm, not a correction ------------------------------------------------------------
     // Kept subtracts ad spend up to the last day we hold, while sales.profit is live to today. The gap therefore ALWAYS flatters
