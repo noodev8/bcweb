@@ -28,7 +28,8 @@ has no API to create or send a Shopify Email campaign, so the owner pastes and s
 5. **Results** (owner, 2026-11-28): Shopify's campaign table (opens, clicks, conversion, sales) is the record — the owner sends a
    screenshot each month and the new row is logged below. No order-data digging.
 6. **Clean-up**: unsubscribe subscribers who opened none of the last 4 emails (owner's rule; how it's run is still to agree).
-7. **Collection refresh** (owner, 2026-11-28): nightly and automatic — styles join and leave on their own. Tags go through
+7. **Collection refresh** (owner, 2026-11-28; weekly from 2026-12-04, Mondays 3:30am, set by the owner on the VPS — fresh for a
+   Monday send): automatic — styles join and leave on their own. Tags go through
    `utils/collectionTags.js` (the DB is the record); the owner builds the smart collection once in Shopify admin. The VPS cron
    line is added by the owner (docs/crontab.txt is an exact copy, pulled afterwards).
 
@@ -57,6 +58,18 @@ has no API to create or send a Shopify Email campaign, so the owner pastes and s
     sellers, 9 shown), so the shoes fill themselves — no hand-picking (replaces decision 3's random picks). To: All subscribers.
     Shopify Email can't order the block by the collection's own order, so best sellers lead (in winter that can be "Any" sandals).
 
+15. **How often** (owner, 2026-12-04): one email a month, on the first Monday at 5pm (the 12 Oct send's slot). Big sale days are
+    NOT avoided (owner: "dont restrict us on big sale days"). An **extra send** in between only when ALL of:
+    - the last email made **£200+**;
+    - **10+ new styles** have joined the collection since the last send (the Monday run's "join" count);
+    - **2+ weeks** since the last send;
+    - **unsubscribes are not climbing** — if they rise with the extra sends and the sales don't pay for it, slow down
+      (owner: "we will slow things down"). The £200 / 10 bars are starting figures, changed on results.
+    Refill rate (Shopify segment counts, 2026-12-04 — customers added that month still subscribed now): winter ~40–65 a month
+    (Sep–Feb), summer ~160–450 (Mar–Aug). 5,863 subscribed on 2026-12-04. One send at 2.3% loses ~137 — in winter more than a
+    month's sign-ups; in summer one send a month is refilled.
+    Next: **Mon 14 Dec 2026, 5pm** (pencilled — extra send: £221, 12 joined, 2 weeks), then Mon 4 Jan 2027.
+
 ## Monthly routine
 
 1. `node bcweb-server/scripts/price-drops-collection.js` (dry run) — gives today's "up to X%" (the nightly job keeps the
@@ -64,18 +77,21 @@ has no API to create or send a Shopify Email campaign, so the owner pastes and s
 2. Shopify → Messaging → Create message → template "Latest Price Drops": set X in the subject and the first line; check the shoes.
    (Claude can do this step in the owner's Chrome — leaves it as a Draft; the owner sends.)
 3. Owner sends a test, then sends.
-4. A few days later: the owner's screenshot of the campaign table → a row in the results log below.
+4. A few days later: the owner's screenshot of the campaign table → a row in the results log below, with the campaign's
+   unsubscribe count (from its own report page — the table doesn't show it).
 5. Clean-up: `node bcweb-server/scripts/email-cleanup.js --since <send date of the 4th-last campaign>` (dry run → owner OKs the
    count → `--apply`).
-
-## Open
-
-- How often (monthly to start; decide on results).
 
 ## Results log
 
 Benchmark: the best past campaign. Opens are inflated by Apple Mail and steady at 30–40% — judge on clicks and sales.
 
-| Sent | Subject | Open | Click | Conv | Sales |
-|---|---|---|---|---|---|
-| 2026-10-12 | 50% off — while it lasts. (benchmark) | 32.4% | 2.29% | 2.37% | £412.24 |
+| Sent | Subject | Open | Click | Conv | Sales | Unsubs |
+|---|---|---|---|---|---|---|
+| 2026-10-12 | 50% off — while it lasts. (benchmark) | 32.4% | 2.29% | 2.37% | £412.24 | |
+| 2026-11-30 | Latest Price Drops — up to 57% off | 46.92% | 1.84% | 4.23% | £221.32 | 2.3% (~137) |
+
+2026-11-30 (report 2026-12-04, 4 days after): 5,948 sent, 0.5% bounce, 0% spam; 71 sessions, 3 orders, AOV £69.27. Shopify's
+conversion = orders ÷ sessions (3 ÷ 71). The first send after the clean-up (~5,950 not ~10,400), so percentages are not comparable
+with earlier rows — compare counts: the 4,408 removed had opened nothing since Oct 2025, so they gave the benchmark no clicks; on
+the same readers clicks fell from about 240 to about 110. Unsubscribe 2.3% — Shopify rates it Poor; the baseline for decision 15.

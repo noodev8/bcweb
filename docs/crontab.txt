@@ -45,7 +45,7 @@
 0 3 * * 1 /apps/scripts/venv/bin/python /apps/scripts/db-maint/clean_sales.py
 
 # 4:30 AM - Re-populate price drops collection tags
-30 3 * * * cd /apps/production/bcweb-server && /root/.nvm/versions/node/v22.17.0/bin/node scripts/price-drops-collection.js --apply
+30 3 * * 1 cd /apps/production/bcweb-server && /root/.nvm/versions/node/v22.17.0/bin/node scripts/price-drops-collection.js --apply
 
 # 5:30 AM - Google Ads reports from the API (last 30 days) into the Google Ads screen
 # 30 4 * * * cd /apps/production/bcweb-server && /root/.nvm/versions/node/v22.17.0/bin/node scripts/google-ads-sweep.js --commit
