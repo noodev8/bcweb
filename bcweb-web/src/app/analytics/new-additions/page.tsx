@@ -56,7 +56,8 @@ THE LAYOUT (kept from the 2026-10-27/29 rounds — owner: "way to much going on"
     BUY BOX (owner, 2026-11-22: "a button on there (not purple) called BUY BOX that gives us the list of items that are on Amazon
     and just the sizes that have not sold anything yet"): beside Cut / Refresh, plain like them — opens /amz/new-cards, the white
     tiles at Amazon (live or on the way) as price cards, the soft cuts left out, OLDEST-added style first (owner, same day: the older ones are priced first).
-    With rows SELECTED it opens just those styles (?only=; owner, 2026-11-23: "If none selected, show whats on the screen"). The drop-down's sold/stock grid, Amazon upload file and product links went (the drills link on; AMZ loaded has
+    With rows SELECTED it opens just those styles (?only=; owner, 2026-11-23: "If none selected, show whats on the screen") — EVERY size of
+    them at Amazon, sold or not (owner, 2026-12-05: picked to reprice, so wanted whole). The drop-down's sold/stock grid, Amazon upload file and product links went (the drills link on; AMZ loaded has
     the upload file) — git history.
 
 NO DUE SWITCH — A REVIEW COLUMN INSTEAD (owner, 2026-11-06: the team sets long or short review dates on the other pricing screens,

@@ -88,7 +88,6 @@ const noSubscribe = () => () => {};   // useSyncExternalStore for the "hydrated 
 const STALE_SALE_DAYS = 14;   // "last sold" goes amber at this many days (or never) — beside the strip
 
 const BIG_MOVE = 0.15;   // a move over 15% gets a warning (amz-price-set.js refuses these without a flag; here it is advice)
-const NEW_DAYS = 30;     // New: days from landing to get the first sale (server NEW_DAYS) — "n days left" on the Selling fact
 
 const money = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `£${v.toFixed(2)}`);
 const pct = (from: number, to: number) => {
@@ -400,7 +399,6 @@ function Card({ card, n, busy, setDone, onSet, onLeave, onPrev, onUndo, onNext, 
   const isNew = card.deck === 'new';
   const parkedLong = !!card.next_review && card.next_review > REVIEW_ON;
   const lastSoldStale = card.strip.last_sold_ago === null || card.strip.last_sold_ago >= STALE_SALE_DAYS;
-  const daysLeftNew = card.landed_ago === null ? null : Math.max(0, NEW_DAYS - card.landed_ago);
   const matchAt = card.bb_price !== null && card.holder !== 'US' && card.holder !== 'US_SHARED' ? card.bb_price : null;
   const size = card.groupid && card.code.startsWith(card.groupid + '-') ? card.code.slice(card.groupid.length + 1) : null;
 
@@ -440,8 +438,9 @@ function Card({ card, n, busy, setDone, onSet, onLeave, onPrev, onUndo, onNext, 
         <span className="text-slate-300"> · </span>
         {isNew ? (
           <span title="Days since this size first landed at Amazon — New until its first sale, or 30 days">
-            no Amazon sale yet · {card.landed_ago === null ? '—' : card.landed_ago === 0 ? 'landed today' : `${card.landed_ago} days in`}
-            {daysLeftNew !== null && <>, <b className="font-semibold text-slate-900">{daysLeftNew} days</b> left to get the first sale</>}
+            {/* "N DAYS LIVE" only (owner, 2026-12-05): the "N days left to get the first sale" countdown read like New Additions'
+                90-day clock. Shown on New cards only, so it never passes 29 (server NEW_DAYS). */}
+            no Amazon sale yet · {card.landed_ago === null ? '—' : card.landed_ago === 0 ? 'live today' : `${card.landed_ago} day${card.landed_ago === 1 ? '' : 's'} live`}
           </span>
         ) : (
           <span>

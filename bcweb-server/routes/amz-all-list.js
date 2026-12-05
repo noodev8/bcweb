@@ -66,6 +66,9 @@ Request: GET /amz-all-list[?parked=include][&half=review][&limit=N][&q=text][&g=
            white tiles, a Pending Amazon order counts as sold) that are at Amazon, live or on its way (amztotal > 0). Due or not
            (parked=include implied), the Buy Box suggestion carried as for q. OLDEST-added style first (owner, 2026-11-22 — the older ones are priced first);
            each row also carries first_in and days_left (90 − days since it, as New Additions). The cards: /amz/new-cards.
+           WITH g (the styles PICKED on New Additions): EVERY size of those styles at Amazon (live or on its way), SOLD OR NOT
+           (owner, 2026-12-05 — picked A310-00 to reprice it and its sold sizes were missing: a picked style is wanted whole). A size
+           that isn't a new SKU carries first_in / days_left null. Nothing picked = the unsold sizes as above.
   cards    1 = PRICE CARDS (components/AmzPriceCards — Due cards and search cards, owner 2026-11-13: "the usual price change screen but
            reduced to cards"): each row also carries what a card shows — imagename, u12 (Amazon pairs, 12 months), breakeven, walk
            (the £3 walk-away, amzPricingStandard SETTINGS.WALK_AWAY_PROFIT — the Buy Box cards' floor), profit_line (profit a pair =
@@ -106,7 +109,7 @@ const { safeNumeric } = require('../utils/sql');
 const { parseListLimit, parseStyleList } = require('../utils/listLimit');
 const { STATUSES, channelFilterSql } = require('../utils/portfolioStatus');
 const { readBuyBoxSide, dueBy, buyBoxMoves, sideParams } = require('../utils/amzDue');
-const { unsoldNewSkus } = require('../utils/processMap');
+const { newSkus, unsoldNewSkus } = require('../utils/processMap');
 const { matchesSearch, matchesStyle, profitLine, readDeck, lastChanges } = require('../utils/amzBuyBoxDeck');
 const { amzProfit, priceForProfit, breakevenPrice } = require('../utils/amzProfit');
 const { SETTINGS } = require('../utils/amzPricingStandard');
@@ -194,8 +197,12 @@ router.get('/', async (req, res) => {
 
     // THE RULE (header): each row's half, and whether it is due.
     const side = await readBuyBoxSide(pool);
-    // NEW ADDITIONS' BUY BOX (header, ?new=1): the unsold new SKUs, code -> first arrivals.
-    const fresh = newOnly ? await unsoldNewSkus(query, sideParams(side).bb) : null;
+    // NEW ADDITIONS' BUY BOX (header, ?new=1): the unsold new SKUs, code -> first arrivals. PICKED styles (?g=) come whole — every new
+    // SKU read (sold too) only for their dates; the style filter below does the picking.
+    const picked = newOnly && gList.length > 0;
+    const fresh = !newOnly ? null : picked ? await newSkus(query, sideParams(side).bb) : await unsoldNewSkus(query, sideParams(side).bb);
+    const styleFirstIn = new Map();
+    if (fresh) for (const v of fresh.values()) if (!styleFirstIn.has(v.groupid)) styleFirstIn.set(v.groupid, v.style_first_in);
     const judged = result.rows.map((r) => ({ r, d: dueBy(side, r.code, r.review_parked !== true, Number(r.fba) > 0) }))
       .filter((x) => !reviewHalf || x.d.by === 'review')
       .filter((x) => includeParked || ladder || lost || fresh || x.d.due)
@@ -203,7 +210,7 @@ router.get('/', async (req, res) => {
       // STOCK LADDER (header, ?step=): the step's sizes only, each with its chip; ?when= narrows; Buy Box sizes are carded too (2026-11-17).
       .filter((x) => !ladder || ladder.members.has(x.r.code))
       .filter((x) => !lost || lost.has(x.r.code))
-      .filter((x) => !fresh || (fresh.has(x.r.code) && x.r.oos !== true))   // at Amazon: live or on its way
+      .filter((x) => !fresh || ((picked || fresh.has(x.r.code)) && x.r.oos !== true))   // at Amazon: live or on its way
       .map((x) => (ladder ? { ...x, when: whenOf(x.d.due, x.d.by, x.r.next_review, ladder.today) } : x))
       .filter((x) => !ladder || when === 'all' || x.when === when);
     // Due before not-due, so the safety cap can only ever trim not-due rows: with the status rows the list passed 500 (2026-10-28)
@@ -213,7 +220,7 @@ router.get('/', async (req, res) => {
     else if (lostKey === 'cheaper') judged.sort((a, b) => (lost.get(b.r.code) ?? 0) - (lost.get(a.r.code) ?? 0));   // biggest gap first
     // OLDEST-ADDED STYLE FIRST (owner, 2026-11-22: "Its the older ones I would really want to price change first" — a trial; the
     // screen itself stays newest first). The cards group each style's sizes.
-    else if (fresh) judged.sort((a, b) => fresh.get(a.r.code).style_first_in.localeCompare(fresh.get(b.r.code).style_first_in)
+    else if (fresh) judged.sort((a, b) => (styleFirstIn.get(a.r.groupid) ?? '').localeCompare(styleFirstIn.get(b.r.groupid) ?? '')
       || a.r.groupid.localeCompare(b.r.groupid));
     else if (!lost) judged.sort((a, b) => Number(b.d.due) - Number(a.d.due));
     const total = judged.length;
@@ -256,7 +263,7 @@ router.get('/', async (req, res) => {
         ladder_units: ladder.members.get(r.code).units,           // local + FBA, one number (the ladder's stock)
       } : {}),
       ...(lost ? { bb_gap: lost.get(r.code) } : {}),             // our price − the Buy Box holder's, postage included (?lost=)
-      ...(fresh ? { first_in: fresh.get(r.code).first_in, days_left: fresh.get(r.code).days_left } : {}),  // ?new=1: first Goods In arrival; days before it leaves New Additions
+      ...(fresh ? { first_in: fresh.get(r.code)?.first_in ?? null, days_left: fresh.get(r.code)?.days_left ?? null } : {}),  // ?new=1: first Goods In arrival; days before it leaves New Additions
     }));
 
     // CARDS (header, ?cards=1): the card's economics and picture for the returned rows, in one query.

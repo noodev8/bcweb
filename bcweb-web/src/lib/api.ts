@@ -708,10 +708,11 @@ export function getAmzLostCards(part: AmzLostPart) {
     (b) => ({ total: Number(b.total) || 0, truncated: !!b.truncated, rows: b.rows || [] })
   );
 }
-// NEW ADDITIONS' BUY BOX CARDS (server ?new=1): the unsold new sizes at Amazon, live or on the way — newest-added style first.
-export function getAmzNewCards() {
+// NEW ADDITIONS' BUY BOX CARDS (server ?new=1): the unsold new sizes at Amazon, live or on the way — oldest-added style first.
+// `only` = the styles picked on New Additions (comma-separated): EVERY size of them at Amazon, sold or not (owner, 2026-12-05).
+export function getAmzNewCards(only?: string) {
   return request<{ total: number; truncated: boolean; rows: AmzPriceCard[] }>(
-    { url: '/amz-all-list', method: 'GET', params: { limit: 500, cards: 1, new: 1 } },
+    { url: '/amz-all-list', method: 'GET', params: { limit: 500, cards: 1, new: 1, ...(only ? { g: only } : {}) } },
     (b) => ({ total: Number(b.total) || 0, truncated: !!b.truncated, rows: b.rows || [] })
   );
 }

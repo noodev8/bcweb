@@ -33,7 +33,8 @@ Purpose: Owner: "the usual price change screen but reduced to cards to make it e
                                            that are on Amazon and just the sizes that have not sold anything yet"): its white tiles
                                            at Amazon, live or on the way (server ?new=1, utils/processMap.js → unsoldNewSkus), due or
                                            not. The screen's soft-cut styles (?cut=) are left out — the cards are what's on screen;
-                                           with rows selected there, ?only= those styles (owner, 2026-11-23).
+                                           with rows selected there, ?only= those styles (owner, 2026-11-23) — and then EVERY size of
+                                           them at Amazon, sold or not (owner, 2026-12-05: a picked style is wanted whole; server ?g=).
                                            Oldest-added style first (owner, 2026-11-22); the status line leads with the size's days left (owner, same day); walked like search, Buy Box suggestion with Use it.
          Data: GET /amz-all-list ?cards=1 (getAmzDueCards / getAmzSearchCards / getAmzStepCards).
 
@@ -166,12 +167,12 @@ export default function AmzPriceCards({ mode }: { mode: PriceCardsMode }) {
   const key = !hydrated ? null : mode === 'due' ? ['amz-price-cards', 'due']
     : mode === 'step' ? (step ? ['amz-price-cards', 'step', step, when] : null)
       : mode === 'lost' ? (part ? ['amz-price-cards', 'lost', part] : null)
-      : mode === 'new' ? ['amz-price-cards', 'new']
+      : mode === 'new' ? ['amz-price-cards', 'new', onlyParam]
       : g ? ['amz-price-cards', 'style', g] : q ? ['amz-price-cards', 'search', q] : null;
   const { data: raw, error: loadError, busy: isLoading, refresh } = useApiQuery(key,
     () => (mode === 'due' ? getAmzDueCards() : mode === 'step' ? getAmzStepCards(step as LadderListKey, when)
       : mode === 'lost' ? getAmzLostCards(part as AmzLostPart)
-      : mode === 'new' ? getAmzNewCards()
+      : mode === 'new' ? getAmzNewCards(onlyParam || undefined)
       : getAmzSearchCards(g ? { g } : { q })),
     { revalidateOnFocus: false, revalidateIfStale: false, revalidateOnMount: true, revalidateOnReconnect: false });
   // FRESH ON EVERY OPEN (owner, 2026-11-13: Daily said 8 due, the screen showed 0 until Refresh — a copy from an earlier visit).
@@ -184,7 +185,7 @@ export default function AmzPriceCards({ mode }: { mode: PriceCardsMode }) {
   const cards = useMemo(() => {
     const cut = new Set(cutParam.split(',').filter(Boolean));
     const only = new Set(onlyParam.split(',').filter(Boolean));
-    // NEW CARDS: the screen's selected styles, else everything less its soft cuts (both only ever set there)
+    // NEW CARDS: the screen's selected styles (the server sends just those, every size), else everything less its soft cuts (both only ever set there)
     const rows = (data?.rows ?? []).filter((r) => !cut.has(r.groupid) && (only.size === 0 || only.has(r.groupid)));
     if (mode === 'lost') return rows;
     const styleRank = new Map<string, number>();
@@ -263,7 +264,7 @@ export default function AmzPriceCards({ mode }: { mode: PriceCardsMode }) {
   const title = mode === 'due' ? 'Not selling · due'
     : mode === 'step' ? `${step ? LIST_TEXT[step].name : 'Range'} · ${CHIPS.find((c) => c.key === when)?.label ?? 'All'}`
       : mode === 'lost' ? (part ? `No Buy Box · ${LOST_TEXT[part].label} · ${LOST_TEXT[part].hint}` : 'No Buy Box')
-      : mode === 'new' ? (onlyParam ? `New Additions · ${onlyParam.split(',').filter(Boolean).length === 1 ? onlyParam : `${onlyParam.split(',').filter(Boolean).length} selected styles`} · unsold sizes at Amazon` : 'New Additions · unsold sizes at Amazon')
+      : mode === 'new' ? (onlyParam ? `New Additions · ${onlyParam.split(',').filter(Boolean).length === 1 ? onlyParam : `${onlyParam.split(',').filter(Boolean).length} selected styles`} · all sizes at Amazon` : 'New Additions · unsold sizes at Amazon')
       : g ? priceTheseTitle(g) : `Search “${q}”`;
 
   return (
@@ -336,7 +337,7 @@ export default function AmzPriceCards({ mode }: { mode: PriceCardsMode }) {
               {mode === 'due' ? (cards.length ? 'All done — Due is clear' : 'Nothing due')
                 : mode === 'step' ? (cards.length ? 'End of the list' : 'Nothing to price on this list')
                 : mode === 'lost' ? (cards.length ? 'End of the list' : 'None in this part on the last reading')
-                : mode === 'new' ? (cards.length ? 'End of the list' : 'No unsold new size is at Amazon')
+                : mode === 'new' ? (cards.length ? 'End of the list' : onlyParam ? 'No size of the picked styles is at Amazon' : 'No unsold new size is at Amazon')
                 : cards.length ? (g ? (g.includes(',') ? 'End of the styles' : 'End of the style') : 'End of the search')
                   : g ? (g.includes(',') ? 'None of these styles has a size at Amazon' : `${g} has no sizes at Amazon`) : `Nothing at Amazon matches “${q}”`}
             </div>

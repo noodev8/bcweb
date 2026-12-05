@@ -180,14 +180,21 @@ function netUnits(row) {
 }
 const isNewSold = (row) => netUnits(row) > 0 || (Number(row.amz_pending) || 0) > 0;
 
-// THE UNSOLD NEW SKUS (New Additions' white tiles), code -> { first_in, style_first_in, days_left } — the style's earliest first arrival is the
-// screen's default order (newest added at the top). `bb` = utils/amzDue.js → sideParams(side).bb, as for NEW_SKUS_SQL.
-async function unsoldNewSkus(query, bb) {
+// EVERY NEW SKU (New Additions' tiles, sold or not), code -> { groupid, first_in, style_first_in, days_left, sold } — the style's earliest
+// first arrival is the screen's default order (newest added at the top). `bb` = utils/amzDue.js → sideParams(side).bb, as for NEW_SKUS_SQL.
+// sold = THE SOLD RULE (isNewSold). The New Additions Buy Box cards for PICKED styles read this whole (owner, 2026-12-05).
+async function newSkus(query, bb) {
   const rows = (await query(NEW_SKUS_SQL, [NEW_DAYS, bb])).rows;
   const styleFirst = new Map();
   for (const r of rows) if (!styleFirst.has(r.groupid) || r.first_in < styleFirst.get(r.groupid)) styleFirst.set(r.groupid, r.first_in);
-  return new Map(rows.filter((r) => !isNewSold(r))
-    .map((r) => [r.code, { first_in: r.first_in, style_first_in: styleFirst.get(r.groupid), days_left: NEW_DAYS - Number(r.age_days) }]));
+  return new Map(rows.map((r) => [r.code, {
+    groupid: r.groupid, first_in: r.first_in, style_first_in: styleFirst.get(r.groupid), days_left: NEW_DAYS - Number(r.age_days), sold: isNewSold(r),
+  }]));
 }
 
-module.exports = { NEW_DAYS, CHANNELS, NEW_SKUS_SQL, OTHER_SIZES_SQL, netUnits, isNewSold, unsoldNewSkus };
+// THE UNSOLD NEW SKUS (New Additions' white tiles) — newSkus less the sold ones.
+async function unsoldNewSkus(query, bb) {
+  return new Map([...(await newSkus(query, bb))].filter(([, v]) => !v.sold));
+}
+
+module.exports = { NEW_DAYS, CHANNELS, NEW_SKUS_SQL, OTHER_SIZES_SQL, netUnits, isNewSold, newSkus, unsoldNewSkus };
