@@ -22,6 +22,8 @@ THE STATES (server routes/style-price.js — the Style price screen's read, rule
   Shopify cards (no size) read 'on' / 'style' as "On eBay" with the sizes' price range.
 The read is per STYLE, cached by SWR (sister-size cards share it) and re-read when List is opened, so a price just Set is in the
 defaults. Nothing here changes a pricing rule — the writes are the eBay screen's own routes.
+NO "eBay noted" LINE (owner, 2026-12-05: eBay's publish notices — e.g. about when sale funds are paid out — "I no longer want to see
+         that there"): the card says Listed + the link only. The eBay screen's Not on eBay list still shows them (NotOnEbay.tsx).
 =======================================================================================================================================
 */
 
@@ -74,7 +76,6 @@ export default function EbayCardLine({ groupid, brand, code, price, rrp }: {
       <span className="text-emerald-700">
         Listed — {listed.sizes} size{listed.sizes === 1 ? '' : 's'}, {listed.pairs} pair{listed.pairs === 1 ? '' : 's'}, free postage.{' '}
         <a href={listed.url} target="_blank" rel="noopener noreferrer" className="underline hover:text-emerald-900">Open it on eBay ↗</a>
-        {listed.warnings.length > 0 && <span className="text-amber-700"> · eBay noted: {listed.warnings.join(' · ')}</span>}
       </span>,
     );
   }
