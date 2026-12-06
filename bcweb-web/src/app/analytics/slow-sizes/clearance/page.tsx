@@ -1,7 +1,8 @@
 'use client';
 /*
 =======================================================================================================================================
-Page: /analytics/slow-sizes/clearance[?show=ebay|amazon]  (THE CLEARANCE SCREEN — opened from Range's step 5 box)
+Page: /analytics/slow-sizes/clearance[?show=ebay|amazon]  (THE CLEARANCE SCREEN — its own menu tile, Products & stock; owner
+      2026-12-06 — and Range's Clearance box, its one click, ?from=range. Back = the Dashboard, or Range when opened from it.)
 =======================================================================================================================================
 Purpose: Step 5 of the Stock ladder, worked by hand (owner, 2026-11-15 — design docs/stock-ladder.md → "The Clearance screen as a whole",
          Decisions 1–9). ONE list, one row per SKU, any brand, with the three channels side by side (owner: "yes, one list with the
@@ -48,6 +49,10 @@ import { useUrlParam } from '@/lib/useUrlParam';
 import { CLEARANCE_HREF, LIST_TEXT } from '@/lib/stockLadder';
 
 const SELF = CLEARANCE_HREF;
+// THIS SCREEN'S OWN ADDRESS for the screens it opens to come back to (Amazon price, step cards, eBay, Pick, Style price) — with
+// ?from=range kept when Range opened it (owner, 2026-12-06: "go back to range if came from there"), so a round trip still ends with
+// Back → Range. Read inside each component (they sit outside the page function).
+const useReturnHref = () => (useUrlParam('from') === 'range' ? `${SELF}?from=range` : SELF);
 const n = (v: number) => v.toLocaleString('en-GB');
 // '6 Dec' (or '6 Dec 2027' outside this year) from YYYY-MM-DD — a calendar day, never through toISOString.
 function dateLabel(v: string, today?: string) {
@@ -73,6 +78,16 @@ export default function ClearancePage() {
   const router = useRouter();
   const showParam = useUrlParam('show');
   const show: Show = isShow(showParam) ? showParam : 'all';
+  // OPENED FROM RANGE (owner, 2026-12-06: Range's Clearance box is its one click) — ?from=range, kept through the chips, sends Back
+  // to Range; from the menu tile Back is the Dashboard.
+  const fromRange = useUrlParam('from') === 'range';
+  const selfHref = (k: Show) => {
+    const p = new URLSearchParams();
+    if (k !== 'all') p.set('show', k);
+    if (fromRange) p.set('from', 'range');
+    const qs = p.toString();
+    return qs ? `${SELF}?${qs}` : SELF;
+  };
 
   const q = useApiQuery(['clearance-list'], () => getClearanceList());
   // The Amazon step list for step 5 — only for its count (what the cards will walk) and which sizes the Buy Box answers.
@@ -121,7 +136,7 @@ export default function ClearancePage() {
   }
 
   return (
-    <AppShell backHref="/analytics/slow-sizes" backLabel="Range"
+    <AppShell backHref={fromRange ? '/analytics/slow-sizes' : '/dashboard'} backLabel={fromRange ? 'Range' : 'Dashboard'}
       crumb={<span className="font-medium text-slate-800">Clearance</span>}>
       <div className="flex flex-col gap-3">
         <div>
@@ -138,7 +153,7 @@ export default function ClearancePage() {
           {SHOWS.map((s) => (
             <button key={s.key} type="button"
               onClick={() => {
-                router.replace(s.key === 'all' ? SELF : `${SELF}?show=${s.key}`, { scroll: false });
+                router.replace(selfHref(s.key), { scroll: false });
                 if (s.key === 'amzcould') lookUp(unknown(rows));   // the chip needs the look-up — run it for every size not yet asked
               }}
               className={'inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm font-medium '
@@ -161,7 +176,7 @@ export default function ClearancePage() {
             {amz.data && toCard === 0 ? (
               <span className="text-sm text-slate-400">Nothing to price on Amazon</span>
             ) : (
-              <Link href="/amz/step-cards?step=clearance&when=all"
+              <Link href={`/amz/step-cards?step=clearance&when=all&from=${encodeURIComponent(selfHref(show))}&back=Clearance`}
                 title="Every Clearance size at FBA, one Amazon price card at a time (Buy Box sizes are never carded)"
                 className="inline-flex h-9 items-center rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
                 Price on Amazon ({amz.data ? n(toCard) : '…'}) →
@@ -241,12 +256,13 @@ export default function ClearancePage() {
 // THE STYLE LINE: name, brand, cost, RRP, and one Shopify box that sets every Clearance size of the style shown here (in turn — the
 // route takes one size at a time).
 function StyleLine({ row: h, rows, onSet }: { row: ClearanceRow; rows: ClearanceRow[]; onSet: (code: string, price: number) => void }) {
+  const self = useReturnHref();
   const settable = rows.filter((r) => r.shopify.live);
   return (
     <tr className="border-t-2 border-slate-200">
       <td colSpan={3} className="px-3 pb-1 pt-3">
         {/* GROUPID LEADS, the title second (owner, 2026-11-15). */}
-        <Link href={`/pricing/style/${encodeURIComponent(h.groupid)}?from=${encodeURIComponent(SELF)}`} className="font-mono text-base font-semibold text-slate-900 hover:underline" title={h.title}>{h.groupid}</Link>
+        <Link href={`/pricing/style/${encodeURIComponent(h.groupid)}?from=${encodeURIComponent(self)}`} className="font-mono text-base font-semibold text-slate-900 hover:underline" title={h.title}>{h.groupid}</Link>
         <div className="max-w-[28rem] truncate text-xs text-slate-500" title={h.title}>
           {h.title}{h.brand ? ` · ${h.brand}` : ''} · cost {money(h.cost)} · RRP {money(h.rrp)}
         </div>
@@ -300,10 +316,10 @@ function ShopifyCell({ row: r, today, onSet }: { row: ClearanceRow; today: strin
 // but not sent, on its way in, New, selling. A freshly landed size is the Buy Box's "New" for 30 days and never on the Clearance
 // cards, and a size priced ahead of arrival is live at that price the moment its pairs land — so the clearance price can go on from
 // here at any stage. Back returns to Clearance.
-const amzPriceHref = (code: string) => `/amz/sku/${encodeURIComponent(code)}?from=${encodeURIComponent(CLEARANCE_HREF)}`;
-const PriceLink = ({ code }: { code: string }) => (
-  <Link href={amzPriceHref(code)} className="ml-1.5 text-xs font-medium text-brand-700 hover:underline">price →</Link>
-);
+function PriceLink({ code }: { code: string }) {
+  const self = useReturnHref();
+  return <Link href={`/amz/sku/${encodeURIComponent(code)}?from=${encodeURIComponent(self)}`} className="ml-1.5 text-xs font-medium text-brand-700 hover:underline">price →</Link>;
+}
 
 function AmazonCell({ row: r, today, buyBox, hit, onPicked }: {
   row: ClearanceRow; today: string; buyBox: boolean; hit?: AmzBarcodeHit; onPicked: (pending: number, taken: number) => void;
@@ -346,7 +362,7 @@ function AmazonCell({ row: r, today, buyBox, hit, onPicked }: {
 }
 
 function EbayCell({ row: r, onSet }: { row: ClearanceRow; onSet: (price: number) => void }) {
-  const back = `&from=${encodeURIComponent(CLEARANCE_HREF)}&back=Clearance`;
+  const back = `&from=${encodeURIComponent(useReturnHref())}&back=Clearance`;
   const listing = <Link href={`/ebay?q=${encodeURIComponent(r.groupid)}${back}`} className="text-xs font-medium text-brand-700 hover:underline">listing →</Link>;
   switch (r.ebay.state) {
     // A brand eBay never carries: a greyed-out List, no words (owner, 2026-11-15 — more brands may join Birkenstock later).
@@ -419,6 +435,7 @@ function ListSizeOnAmazon({ row: r }: { row: ClearanceRow }) {
 // Starts at every free pair (Clearance = clear the lot). A picked pair can't go to a Shopify customer order — but once at FBA, Shopify
 // and eBay still sell it (MCF). Birkenstock never: the server gives it no free pairs to pick.
 function PickToAmazon({ row: r, onPicked }: { row: ClearanceRow; onPicked: (pending: number, taken: number) => void }) {
+  const self = useReturnHref();
   const free = r.amazon.pick_free;
   const pending = r.amazon.pick_pending;
   const [qty, setQty] = useState(free);
@@ -439,7 +456,7 @@ function PickToAmazon({ row: r, onPicked }: { row: ClearanceRow; onPicked: (pend
   return (
     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
       {pending > 0 && (
-        <Link href={`/pick?from=${encodeURIComponent(CLEARANCE_HREF)}&back=Clearance`} className="font-medium text-emerald-700 hover:underline"
+        <Link href={`/pick?from=${encodeURIComponent(self)}&back=Clearance`} className="font-medium text-emerald-700 hover:underline"
           title="Waiting on /pick's Amazon tab to be gathered for the shipment">{n(pending)} picked →</Link>
       )}
       {free > 0 && (

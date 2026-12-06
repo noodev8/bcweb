@@ -5,10 +5,11 @@ Util: newSince  (THE copy of what NEW means — owner, 2026-12-06)
 Purpose: ONE meaning of NEW across BCWEB (owner, 2026-12-06: "I want to unite NEW … one system and one screen"). A size (code) is NEW
          for NEW_DAYS (90) from the day it CAME IN AT 0 STOCK — its first delivery ever, or a restock after it sold out ("same as
          restock"). A top-up while we still hold pairs is not new and doesn't restart the 90 days. Read by utils/processMap.js (New
-         stuff on Daily, the New Additions screen and its BUY BOX cards).
+         stuff on Daily, the New Additions screen and its BUY BOX cards), the Buy Box New cards and the Stock ladder (Range's step 1
+         = the unsold new sizes held, exactly — owner, 2026-12-06: "NEW wins").
 
 WAS: New stuff counted a size's FIRST-EVER Goods In only, so a size that sold out and came back was never new (that day 82 sizes),
-         while Range's Arrived step counted it — the two screens disagreed. Range is decommissioned (2026-12-06).
+         while Range's Arrived step counted it — the two screens disagreed. Range's step 1 now asks this rule (utils/stockLadder.js).
 
 HOW "CAME IN AT 0" IS MEASURED — LIVE, COUNTED BACKWARDS FROM TODAY'S STOCK, nothing stored (owner, 2026-12-06: "go with the live
          count", chosen over a date stamped by Goods In). For each Goods In delivery day d in the window:
@@ -33,6 +34,7 @@ UNSOLD NEW belongs to NEW, never to Overstock (owner, 2026-12-06: "Overstock is 
 Exports:
 NEW_DAYS (90), NEW_CHANNELS
 isSoldSinceNew(net, pending) -> boolean                         THE sold rule (above) — utils/processMap.js → isNewSold calls it
+readNew(query, today 'YYYY-MM-DD') -> Map code -> { days, sold }   every size new today (the Stock ladder)
 readUnsoldNew(query, today 'YYYY-MM-DD') -> Map code -> days since it came in at 0   new and not sold yet (a Map, so .has() reads
                                                                 as the set it was; the Buy Box New cards show the days)
 NEW_SINCE_CTES(daysParam, todayExpr) -> SQL text of CTEs (append after a WITH … , list) ending in
@@ -79,8 +81,8 @@ function NEW_SINCE_CTES(daysParam, todayExpr) {
   )`;
 }
 
-// UNSOLD NEW (header): every size new today that hasn't sold since it came in at 0.
-async function readUnsoldNew(query, today) {
+// EVERY NEW SIZE today, sold or not (THE sold rule): code -> { days, sold }. The Stock ladder reads it (steps 1 and 2).
+async function readNew(query, today) {
   const r = await query(`
     WITH ${NEW_SINCE_CTES('$1', '$2::date')}
     SELECT n.code, ($2::date - n.first_in)::int AS days,
@@ -88,7 +90,12 @@ async function readUnsoldNew(query, today) {
              WHERE s.code = n.code AND s.solddate >= n.first_in AND s.channel = ANY($3::text[])) AS net,
            (SELECT COALESCE(SUM(p.qty), 0) FROM amz_pending_order p WHERE p.code = n.code) AS pending
       FROM new_since n`, [NEW_DAYS, today, NEW_CHANNELS]);
-  return new Map(r.rows.filter((x) => !isSoldSinceNew(x.net, x.pending)).map((x) => [x.code, Number(x.days)]));
+  return new Map(r.rows.map((x) => [x.code, { days: Number(x.days), sold: isSoldSinceNew(x.net, x.pending) }]));
 }
 
-module.exports = { NEW_DAYS, NEW_CHANNELS, isSoldSinceNew, readUnsoldNew, NEW_SINCE_CTES };
+// UNSOLD NEW (header): every size new today that hasn't sold since it came in at 0.
+async function readUnsoldNew(query, today) {
+  return new Map([...(await readNew(query, today))].filter(([, v]) => !v.sold).map(([code, v]) => [code, v.days]));
+}
+
+module.exports = { NEW_DAYS, NEW_CHANNELS, isSoldSinceNew, readNew, readUnsoldNew, NEW_SINCE_CTES };

@@ -244,11 +244,11 @@ function StepChoice({ step, amzRows, amzLoaded }: { step: LadderListKey; amzRows
       </div>
       <div className="flex flex-col gap-3 sm:flex-row">
         {step === 'arrived' ? (
-          <Link href="/amz/buybox/deck?g=new" className={door}>
+          <Link href="/amz/buybox/deck" className={door}>
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Amazon</span>
             <span className="mt-0.5 text-lg font-semibold text-slate-900">New cards</span>
             <span className={big}>{deck.data ? n(deck.data.counts.new ?? 0) : '–'} <span className={unit}>ready</span></span>
-            <span className={small}>Landed in the last 30 days</span>
+            <span className={small}>New, not sold yet</span>
           </Link>
         ) : (
           <Link href={`/amz/step-cards?step=${step}&when=${text.shopAll ? 'all' : 'due'}&from=${encodeURIComponent(self)}&back=${encodeURIComponent(LIST_TEXT[step].name)}`} className={door}>

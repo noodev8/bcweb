@@ -4,7 +4,7 @@ Util: amzBuyBoxDeck  (THE rules for "Go through" — the Buy Box one-at-a-time s
                       agreed 2026-11-12, docs/amz-buybox/PLAN.md decisions 13–20; staff guide = the claude.ai "Buy Box Guide")
 =======================================================================================================================================
 Purpose: Give every Amazon size IN STOCK AT AMAZON (FBA live > 0) ONE answer — Raise · Cut · Leave · Not for this screen — or put it on
-         the NEW tab (landed in the last 30 days, no Amazon sale yet). Only Raise, Cut and New make cards, one size at a time, each with
+         NEW (below). Only Raise, Cut and New make cards, one size at a time, each with
          ONE suggested move, so a price change is made LOOKING at the Buy Box instead of blind from the Due list. The nine Buy Box groups
          (utils/amzBuyBox.js → classify) stay, but only as the REASONS behind an answer (owner: "remove all the other boxes ... that
          aren't a decision factor"). Reads utils/amzBuyBox.js → readScreen (the stored reading, never Amazon). The price write is the
@@ -64,9 +64,11 @@ SET / LEAVE (decisions 16–18): both move skumap.next_amz_price_review to GREAT
   kept — so the Due list doesn't move it blind (Go through itself still never reads review dates). Both are recorded in amz_buybox_press
   (recordPress — kept PRESS_KEEP_MONTHS, purged by the write itself). Leave asks nothing. Two people at once: the last price wins.
 
-ORDER — money at stake first: raise = pairs a week × the extra profit a pair; cut = pairs in 30 days × the views we're not shown to
-  (then FBA stock); new = by style, then the style's size order (owner: test buys are
-  smaller size sets and rivals don't stock every size).
+ORDER — ONE RUN on the screen (owner, 2026-12-06, PLAN.md decision 32 — no tabs): New first, by style, then the style's size order
+  (owner: test buys are smaller size sets and rivals don't stock every size). Then Raise and Cut MIXED, money at stake first (owner,
+  2026-12-06: "mix them by money at stake"), both in £ a week: raise = pairs a week × the extra profit a pair; cut = pairs a week ×
+  the share of views we're not shown to × the profit a pair at the suggestion (was pairs in 30 days × that share — not money, so it
+  couldn't be mixed). Ties: sold in 30 days, then FBA stock. Only the order uses it; nothing is priced from it.
 
 PROFIT ON THE CARD: amzProfit is a straight line in price, so each card carries that line (profit = per_pound × price + at_zero) worked
   out HERE from two amzProfit calls — the screen prices a typed-in figure without a second copy of the formula.
@@ -396,7 +398,8 @@ async function readDeck(db, { answersOnly = false, q: qIn = '', groupid: gIn = '
       gain = profitNow !== null && profitSuggest !== null ? r2(perWeek * (profitSuggest - profitNow)) : null;
       stake = gain ?? 0;
     } else {
-      stake = r.sold30 * (100 - (r.our_share ?? 0)) / 100;
+      // £ a week, like a raise's (ORDER, header): the pairs a week we're not shown for × the profit a pair at the suggested price.
+      stake = r2(perWeek * ((100 - (r.our_share ?? 0)) / 100) * Math.max(0, profitSuggest ?? 0));
     }
     return {
       deck: answer, group: r.group, code: r.code, groupid: r.groupid, title: r.title, brand: r.brand, asin: r.asin,
@@ -419,10 +422,10 @@ async function readDeck(db, { answersOnly = false, q: qIn = '', groupid: gIn = '
       gain_week: gain, stake,
     };
   });
-  // NEW: by style, then the style's size order (numeric size suffix). Raise / Cut: money at stake first, then stock.
+  // NEW first, by style, then the style's size order (numeric size suffix). Raise and Cut mixed: money at stake first, then stock.
   const sizeKey = (code) => { const s = code.split('-').pop(); return /^[0-9]+([.][0-9]+)?$/.test(s) ? Number(s) : Infinity; };
   cards.sort((a, b) => {
-    if (a.deck !== b.deck) return TABS.indexOf(a.deck) - TABS.indexOf(b.deck);
+    if ((a.deck === 'new') !== (b.deck === 'new')) return a.deck === 'new' ? -1 : 1;
     if (a.deck === 'new') return (a.groupid || '').localeCompare(b.groupid || '') || sizeKey(a.code) - sizeKey(b.code) || a.code.localeCompare(b.code);
     return b.stake - a.stake || b.sold30 - a.sold30 || b.total - a.total || a.code.localeCompare(b.code);
   });

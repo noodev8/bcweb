@@ -73,7 +73,7 @@ import { NON_ADMIN_SCREENS } from '@/lib/userAccess';
 import {
   ShoppingCartIcon, TagIcon, Squares2X2Icon, SignalIcon,
   UserGroupIcon, MegaphoneIcon, HandRaisedIcon, ClipboardDocumentListIcon, InboxArrowDownIcon, CalendarDaysIcon,
-  CursorArrowRaysIcon, MapPinIcon, TruckIcon, DocumentMagnifyingGlassIcon, ArchiveBoxIcon,
+  CursorArrowRaysIcon, MapPinIcon, TruckIcon, DocumentMagnifyingGlassIcon, ArchiveBoxIcon, ArchiveBoxXMarkIcon,
   ChevronDownIcon, ChevronRightIcon, PresentationChartLineIcon, CubeIcon, SparklesIcon, ArrowsRightLeftIcon, ScaleIcon, SunIcon, CurrencyPoundIcon,
   ChartPieIcon, CalculatorIcon, CloudArrowDownIcon, CalendarIcon, ShoppingBagIcon, BuildingStorefrontIcon, PrinterIcon, PhotoIcon,
   RectangleStackIcon, LightBulbIcon, Cog6ToothIcon, InboxStackIcon, GlobeAltIcon, MagnifyingGlassIcon, UsersIcon,
@@ -150,9 +150,12 @@ const GROUPS: Group[] = [
       { title: 'Missing Images', subtitle: 'Products with one image', description: 'Every Shopify product with a single image, Winners and in-stock first.', href: '/images-missing', icon: PhotoIcon },
       { title: 'Stock Position', subtitle: 'Are we selling what we buy?', description: 'Stock in and out, 90-day stock against a year ago, stock held against stock sold.', href: '/analytics/stock-position', icon: ScaleIcon },
       // Range (owner, 2026-11-30): its % left Daily, so the screen's door is here (Products & stock, not Admin) — on no other group.
-      // DECOMMISSIONED (owner, 2026-12-06: "I no longer use Range … mark range as decommissioned for now") — the tile stays so its
-      // drills (Clearance, the step lists) are still reachable; NEW is being united on New stuff (one system, one screen).
-      { title: 'Range', subtitle: 'Decommissioned', description: 'Not in use — kept for now. Every SKU held on the five stock ladder steps.', href: '/analytics/slow-sizes', icon: PresentationChartLineIcon },
+      // BACK IN USE (owner, 2026-12-06 — marked decommissioned earlier the same day, then "Un-Decommission that"): Daily's In stock
+      // figure opens it too (its total). Overstocked is retired, so the description no longer names it.
+      { title: 'Range', subtitle: 'Stock ladder', description: 'Every SKU held on the five stock ladder steps — new, sold, unsold, clearance.', href: '/analytics/slow-sizes', icon: PresentationChartLineIcon },
+      // CLEARANCE (owner, 2026-12-06: "Clearance gets its own tile") — Range is a plain report now (no links), so this is the screen's
+      // only door. Step 5 of the ladder worked by hand: Shopify · Amazon · eBay side by side (slow-sizes/clearance/page.tsx).
+      { title: 'Clearance', subtitle: 'No sale for 9 months +', description: 'Every Clearance size with Shopify, Amazon and eBay side by side — clear the lot.', href: '/analytics/slow-sizes/clearance', icon: ArchiveBoxXMarkIcon },
       // Deep sellers (2026-11-06) is NOT a tile: it opens from Range's green panel (owner), like Range's own lists — one door, no duplicates.
       // Slow movers LEFT THE MENU 2026-11-06 for the Daily Range card; that card left Daily 2026-11-30, so Range is the tile above.
       // eBay listings (2026-11-01) — read only for now: what's live on eBay, checked against our stock. Next to Slow movers: eBay is
@@ -381,9 +384,17 @@ function Daily() {
           {/* PROFESSIONAL WORDING (owner, 2026-12-06: "re-word … New Stuff. Lets use a more professional wording"): the tile is named after
               its screen, New Additions; the figure is its SELL-THROUGH — the share of the new sizes sold. Was "Selling" / "New stuff" /
               "n of m new". */}
-          <TileHead icon={SparklesIcon} title="New Additions" sub={OVERSTOCK_UI ? 'Sell-through high, Overstock low' : 'Sizes in at 0 stock, last 90 days'} />
-          <div className={'mt-auto grid gap-2 pt-4 ' + (OVERSTOCK_UI ? 'grid-cols-2' : 'grid-cols-1')}>
-            <CountLink href="/analytics/new-additions" label="Sell-through" n={soldPct} unit={newSkus ? `${newSkus.sold} of ${newSkus.total} sizes sold` : 'new sizes'} />
+          {/* IN STOCK beside Sell-through (owner, 2026-12-06: "a total … unique skus so we can see what we have in total to sell and decide to
+              push prospects or not" — "Whole range. Everything we have." — "under the sell through section. It goes down as we sell. We
+              use prospects and add stock to increase."): every SKU held, any brand, local + Amazon, pairs under it — the Range screen's
+              total (held, from the stock ladder request read above), so the two can't disagree. Opens Range, where the number lives.
+              Tried first on the Prospects tile (same day) — moved here at the owner's word. The Prospects screen still has no link to
+              our stock but the DUPLICATE warning. */}
+          <TileHead icon={SparklesIcon} title="New Additions" sub={OVERSTOCK_UI ? 'Sell-through high, Overstock low' : 'New sizes sold, and all we hold'} />
+          <div className={'mt-auto grid gap-2 pt-4 ' + (OVERSTOCK_UI ? 'grid-cols-3' : 'grid-cols-2')}>
+            <CountLink href="/analytics/new-additions" label="Sell-through" n={soldPct} unit={newSkus ? `${newSkus.sold} of ${newSkus.total} new sizes sold (90 days)` : 'new sizes'} />
+            <CountLink href="/analytics/slow-sizes" label="In stock" n={ladder.data ? ladder.data.held.skus.toLocaleString('en-GB') : null}
+              unit={ladder.data ? `SKUs · ${ladder.data.held.units.toLocaleString('en-GB')} pairs` : 'SKUs'} />
             {OVERSTOCK_UI && <CountLink href="/analytics/overstock" label="Overstock" n={overPct}
               unit={overOf && overOf.judged !== undefined ? `${overOf.over.toLocaleString('en-GB')} of ${overOf.judged.toLocaleString('en-GB')} pairs` : 'pairs'} />}
           </div>

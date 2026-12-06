@@ -6,9 +6,14 @@ Purpose: Every SKU we hold sits on exactly ONE of five steps, set by how long it
          GET /analytics-stock-ladder (Range's front screen, /analytics/slow-sizes). The lists per step: utils/stockLadderList.js (GET /amz-all-list ?step=).
 
 THE FIVE STEPS (a sale on ANY channel counts, net of returns — utils/onShelf.js):
-  1 Arrived     stock came in when we had none (first time ever, or after selling out) and it hasn't sold since — up to 90 days.
-  2 Sold 90     sold in the last 90 days. The sweet spot.
-  3 Unsold 90   no sale for 91–180 days.
+  1 Arrived     NEW and not sold yet — EXACTLY utils/newSince.js (THE copy of NEW: came in at 0 stock, first time or after selling
+                out, in the last 90 days; no sale since, a Pending Amazon order counting as sold). Owner, 2026-12-06: "NEW wins" — the
+                same sizes as New Additions' unsold tiles and the Buy Box New cards, whatever the clock below says (Clearance
+                included: a new size there got there only by stock moved outside Goods In). Was: the clock's 'arrival' within 90 days
+                (116 of 125 agreed). Stock put away WITHOUT Goods In is never new — book it in.
+  2 Sold 90     sold in the last 90 days (or a new size sold by the NEW rule). The sweet spot.
+  3 Unsold 90   no sale for 91–180 days — AND (owner, 2026-12-06, "A") a size inside the 90 days that is not new and never sold
+                (put away without Goods In, or topped up on old stock): not new, so it is unsold stock. 5 sizes on the day.
   4 Unsold 180  no sale for 181 days – 9 months.
   5 Clearance   no sale for 9 months+. ONE-WAY: a sale does NOT take it out (owner: "Clearance cannot leave until ALL its stock is
                 gone"); only selling out does. Steps 3 and 4 DO go back to 2 on one sale (owner, same day).
@@ -31,8 +36,8 @@ OVERSTOCKED — a LABEL, never a step (owner, 2026-12-06 — docs/overstock/PLAN
          After 90 days, I'm starting not to care" — overstock is the over-buy, judged INSIDE the 90 days while a markdown can work.
   THE DELIVERY = the size's LATEST Goods In arrival (incoming_stock) in the last OVER_WINDOW_DAYS; its pairs = every pair booked in
          for the size in those 90 days. Any brand, any channel, any step (a top-up onto old stock keeps its step — see A TOP-UP above —
-         but is judged here all the same). JUDGED from day OVER_JUDGE_DAYS (before that the rate means nothing; the Buy Box deck's New
-         tab covers an Amazon size's first 30 days) to day 89. No season allowance: a delivery landing before its season counts —
+         but is judged here all the same). JUDGED from day OVER_JUDGE_DAYS (before that the rate means nothing; an unsold new size is
+         New stuff's — see NOT NEW) to day 89. No season allowance: a delivery landing before its season counts —
          "that is a buying and planning problem" (owner).
   SOLD SINCE = net units sold since the delivery day, any channel (returns net off; <= 0 = no sale).
   'unsold'  no sale since the delivery: EVERY pair of it is over, however few ("If we haven't sold any, then we are overstock … we
@@ -77,7 +82,7 @@ Exports:
 const { query } = require('../database');
 const { readSlowSizes, datedFromFirstArrival } = require('./slowSizes');
 const { netSaleDates, clearanceCutoff } = require('./onShelf');
-const { readUnsoldNew } = require('./newSince');
+const { readNew } = require('./newSince');
 
 const STEPS = [
   { step: 1, key: 'arrived' },
@@ -125,7 +130,7 @@ async function computeStockLadder() {
   await datedFromFirstArrival(sizes, today, cutoff);
   const codes = sizes.map((s) => s.code);
 
-  const [sales, delivQ, unsoldNew] = await Promise.all([
+  const [sales, delivQ, newNow] = await Promise.all([
     netSaleDates(codes),
     // OVERSTOCKED (header): every size whose latest delivery in the window is being judged (sold out since = not held, so no row below).
     // pairs = THE LATEST DELIVERY's own pairs only (decision 10: "each delivery counts only its own pairs"). Until 2026-12-06 this
@@ -138,8 +143,9 @@ async function computeStockLadder() {
                   (SELECT SUM(GREATEST(i.quantity_added, 1)) FROM incoming_stock i WHERE i.code = d.code AND i.arrival_date = d.last_in)::int AS pairs,
                   (SELECT COALESCE(SUM(s.qty), 0) FROM sales s WHERE s.code = d.code AND s.solddate >= d.last_in)::int AS sold
              FROM d WHERE $1::date - d.last_in >= $3::int`, [today, OVER_WINDOW_DAYS, OVER_JUDGE_DAYS]),
-    readUnsoldNew(query, today),   // NOT NEW (header): New stuff's sizes are never Overstocked
+    readNew(query, today),   // STEP 1 = THE NEW RULE (header); NOT NEW: New stuff's sizes are never Overstocked
   ]);
+  const unsoldNew = new Set([...newNow].filter(([, v]) => !v.sold).map(([code]) => code));
   const deliv = new Map(delivQ.rows.map((r) => [r.code, r]));
   const skus = sizes.map((s) => {
     // Clearance holds: any 9-month gap since the oldest held pair arrived (or since first arrival, for a never-sold SKU).
@@ -147,9 +153,12 @@ async function computeStockLadder() {
     const inRun = (sales.get(s.code) || []).filter((d) => d >= runFrom).reverse();
     const clearance = s.clearance || (!!s.last_sale && hadNineMonthGap([runFrom, ...inRun], today));
 
+    // THE STEP (header). NEW WINS: an unsold new size is step 1 whatever the clock says (Clearance included). Inside the 90 days the
+    // rest is step 2 if it sold (a net sale, or THE NEW sold rule — a Pending Amazon order counts), else step 3: not new, never sold.
     let step;
-    if (clearance) step = 5;
-    else if (s.idle_days <= WINDOW_DAYS) step = s.idle_from === 'arrival' ? 1 : 2;
+    if (unsoldNew.has(s.code)) step = 1;
+    else if (clearance) step = 5;
+    else if (s.idle_days <= WINDOW_DAYS) step = s.idle_from === 'sale' || newNow.get(s.code)?.sold ? 2 : 3;
     else if (s.idle_days <= UNSOLD_180_DAYS) step = 3;
     else step = 4;
 

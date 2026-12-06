@@ -21,9 +21,9 @@ THE LAYOUT — the order the job is done in:
   Team week     one collapsed line, laptop only (components/AmzTeamWeek).
   (No mood step: owner, 2026-11-18, "I always use calm"; the Fierce / Climb rules and components/MoodSwitch removed 2026-11-21 — "We
   only use chilled".)
-  1 Price       THE DAILY JOB, four tiles worked to zero, each one big "Price →" (the count is in the tile — owner, 2026-11-13: "No
-                need to have Price X on the buttons. We have the count inside the box"): New · Raise · Cut — the cards ready
-                (/amz/buybox/deck — on screen "Pricing"); NOT SELLING · DUE — the review half's due sizes, into the DUE CARDS
+  1 Price       THE DAILY JOB, two tiles worked to zero, each one big "Price →" (the count is in the tile — owner, 2026-11-13: "No
+                need to have Price X on the buttons. We have the count inside the box"): BUY BOX — the cards ready, New + Raise + Cut,
+                one run (/amz/buybox/deck — on screen "Pricing"; was three tiles until 2026-12-06, decision 32); NOT SELLING · DUE — the review half's due sizes, into the DUE CARDS
                 (/amz/due-cards — owner, 2026-11-13: "the usual price change screen but reduced to cards to make it easier and more fun
                 … to go through DUE"). Nothing small under or beside them.
   2 Look up     THE SPECIALITIES, the same tile look (owner, 2026-11-13: "Maybe the search card box is a speciality. So is the 'or the
@@ -54,9 +54,8 @@ import AmzBuyBoxStrip from '@/components/AmzBuyBoxStrip';
 import { getAmzBuyBox, getAmzBuyBoxDeck, getAmzNotSellingDue, getAmzSearchSummary, type AmzAnswer } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { useDebounced } from '@/lib/useDebounced';
-import { ANSWERS } from '@/lib/buyboxAnswers';
 
-// The answers with cards (step 2's first three tiles open them).
+// The answers with cards — one Buy Box tile opens them all (decision 32).
 const DECK_ANSWERS: AmzAnswer[] = ['new', 'raise', 'cut'];
 // Same look for every tile's button.
 // Steps 2 and 3 share one grid, so the Look up tiles sit under the Price tiles at the same width.
@@ -88,6 +87,8 @@ export default function AmazonPricingHome() {
   const { data: notSelling } = useApiQuery(['amz-not-selling-due'], () => getAmzNotSellingDue());
 
   const answers = deck?.answers;
+  // The Buy Box tile's count: the cards ready, New + Raise + Cut (the same sum as Daily's Buy Box moves).
+  const bbReady = DECK_ANSWERS.reduce((t, k) => t + (answers?.[k]?.ready ?? 0), 0);
 
   return (
     // BIG TITLE (owner, 2026-11-13: "make the Amazon Pricing text bigger so it fills it in") — the headline % and reading age on the
@@ -113,19 +114,14 @@ export default function AmazonPricingHome() {
             bottom margin, taken back here so the steps space evenly.) */}
         <div className="-mb-4 hidden sm:block"><AmzTeamWeek /></div>
 
-        {/* STEP 1 — PRICE: every size that needs pricing is behind exactly one of these four tiles. */}
+        {/* STEP 1 — PRICE: every size that needs pricing is behind exactly one of these two tiles. */}
         <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           <StepHead n={1} title="Price" hint="Cards one at a time — Set or Leave. Not selling goes by review date." />
           <div className={GRID}>
-            {ANSWERS.filter((a) => DECK_ANSWERS.includes(a.key)).map((a) => {
-              const s = answers?.[a.key];
-              const ready = s?.ready ?? 0;
-              return (
-                <Tile key={a.key} dot={a.dot} label={a.label} n={s ? ready : null}
-                  under={`of ${s?.total ?? 0} in ${a.label}`}
-                  href={ready > 0 ? `/amz/buybox/deck?g=${a.key}` : null} btn="Price →" />
-              );
-            })}
+            {/* BUY BOX — ONE tile for the cards (owner, 2026-12-06, PLAN.md decision 32: one run, no New / Raise / Cut split). */}
+            <Tile dot="bg-brand-500" label="Buy Box" n={answers ? bbReady : null}
+              under={answers ? `New ${answers.new.ready} · Raise ${answers.raise.ready} · Cut ${answers.cut.ready}` : ''}
+              href={bbReady > 0 ? '/amz/buybox/deck' : null} btn="Price →" />
             <Tile dot="bg-slate-400" label="Not selling · due" n={notSelling ?? null} under="by review date"
               href={notSelling ? '/amz/due-cards' : null} btn="Price →" />
           </div>

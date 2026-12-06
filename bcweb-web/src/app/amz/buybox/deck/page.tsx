@@ -10,8 +10,10 @@ Purpose: Every Amazon size IN STOCK AT AMAZON gets ONE answer (New · Raise · C
          changes will be on laptop"); big buttons so it also works on a phone — deliberately not a swipe app.
          Server routes/amz-buybox-deck.js, THE rules utils/amzBuyBoxDeck.js (which sizes, the suggestion, the order — read its header).
 
-TABS: New (the one NEW — came in at 0 stock in the last 90 days, no sale since; the same sizes as New Additions — "get the first sale": a penny under the lead, floor break-even; never mixed
-         with the other cards, shown by style in size order) · Raise · Cut. Opens on New when it has cards.
+ONE RUN, NO TABS (owner, 2026-12-06, PLAN.md decision 32: "Are they needed? I just do them one by one anyway"): every card in the
+         server's order — New (the one NEW — came in at 0 stock in the last 90 days, no sale since; the same sizes as New Additions —
+         "get the first sale": a penny under the lead, floor break-even; by style in size order) · then Raise · then Cut. The card's
+         reason tag says which. Was three tabs, New · Raise · Cut (git history). An old link's ?g= is ignored — it opens at the top.
 
 ONE WAY OF PRICING: the Fierce / Climb moods were dropped (owner, 2026-11-21: "We only use chilled") — a ?mood= on an old link is
          ignored.
@@ -38,10 +40,10 @@ THE LIST STAYS PUT while you work: the deck is the snapshot from when the page o
 
 LAYOUT (2026-11-13, owner: "too busy … no need for the list to always show … glance at data and maybe see some colours but not too
          conflicting"; docs/amz-buybox/GO-THROUGH-LAYOUT.md is the record): ONE centred column read in the order you decide —
-         toolbar (tabs, reading age) · progress dots (one per card: hollow to do, green set, grey left, ringed current;
+         toolbar (Back, reading age) · progress dots (one per card: hollow to do, green set, grey left, ringed current;
          click to jump — the full list is a DRAWER behind List / Q, closed on every load, lying over the page so the card never moves)
          · the card (AmzCardFrame, 2026-11-14 — was the move headline, the price ladder and three fact boxes) · a failure as one quiet
-         line under the card. COLOUR: the answer's colour (New violet, Raise emerald, Cut rose) only on the tab dot and the reason tag;
+         line under the card. COLOUR: the answer's colour (New violet, Raise emerald, Cut rose) only on the reason tag;
          amber = look twice, red = a loss, emerald = Set. A phone gets the same card stacked, the decide row pinned to the bottom.
 
 KEYS: the frame's (Enter = Set · → or L = Leave / Next · ← = previous card · E = edit the price · in the box ↑ / ↓ = ±30p) + U = undo
@@ -59,11 +61,11 @@ import { useApiQuery } from '@/lib/useApiQuery';
 import { useUrlParam } from '@/lib/useUrlParam';
 import { useAuth } from '@/contexts/AuthContext';
 
-// `dot` / `tag` = the answer's colour (LAYOUT, header) — the tab dot and the solid reason tag.
-const DECKS: { key: AmzDeckKind; label: string; verb: string; tagText: string; rule: string; dot: string; tag: string }[] = [
-  { key: 'new', label: 'New', verb: 'New', tagText: 'New · cut', rule: 'Came in at 0 stock in the last 90 days, no sale since — the same sizes as New Additions — a penny under the lead (1% under a self-poster) to get the first sale (up to it when a dearer seller is shown, never over the RRP), never below break-even', dot: 'bg-violet-500', tag: 'bg-violet-600' },
-  { key: 'raise', label: 'Raise', verb: 'Raise', tagText: 'Raise', rule: 'We have the Buy Box and the next rival is more than 2% above — a small step up (at most 3%). Sold in 30 days', dot: 'bg-emerald-500', tag: 'bg-emerald-600' },
-  { key: 'cut', label: 'Cut', verb: 'Cut', tagText: 'Cut', rule: 'A rival has the Buy Box at a price that still keeps us £3 a pair — a penny under it (1% under a self-poster — or leave it when that would go under £3)', dot: 'bg-rose-500', tag: 'bg-rose-600' },
+// `tag` = the answer's colour (LAYOUT, header) — the solid reason tag on the card; `rule` is its hover text.
+const DECKS: { key: AmzDeckKind; verb: string; tagText: string; rule: string; tag: string }[] = [
+  { key: 'new', verb: 'New', tagText: 'New · cut', rule: 'Came in at 0 stock in the last 90 days, no sale since — the same sizes as New Additions — a penny under the lead (1% under a self-poster) to get the first sale (up to it when a dearer seller is shown, never over the RRP), never below break-even', tag: 'bg-violet-600' },
+  { key: 'raise', verb: 'Raise', tagText: 'Raise', rule: 'We have the Buy Box and the next rival is more than 2% above — a small step up (at most 3%). Sold in 30 days', tag: 'bg-emerald-600' },
+  { key: 'cut', verb: 'Cut', tagText: 'Cut', rule: 'A rival has the Buy Box at a price that still keeps us £3 a pair — a penny under it (1% under a self-poster — or leave it when that would go under £3)', tag: 'bg-rose-600' },
 ];
 
 // REVIEW (header): a Set or Leave moves the Due date to today + REVIEW_DAYS SERVER-SIDE (a later date kept). Worked out here only to
@@ -114,15 +116,10 @@ type Done =
 
 export default function AmzBuyBoxDeckPage() {
   const { logout } = useAuth();
-  const gParam = useUrlParam('g');
   // CAME FROM DAILY (owner, 2026-12-06: the Pricing buttons go straight to the cards): ?from= is where Back returns — our own paths
-  // only; carried on the tab links. Without it Back goes to the Amazon Pricing home, as before.
+  // only. Without it Back goes to the Amazon Pricing home, as before.
   const fromRaw = useUrlParam('from');
   const from = fromRaw && fromRaw.startsWith('/') && !fromRaw.startsWith('//') ? fromRaw : null;
-  const fromQs = from ? `&from=${encodeURIComponent(from)}` : '';
-  // Old links (?g=room / can_match) land on the matching tab.
-  const gWanted: AmzDeckKind | null = gParam === 'new' ? 'new' : gParam === 'raise' || gParam === 'room' ? 'raise'
-    : gParam === 'cut' || gParam === 'can_match' ? 'cut' : null;
   // useUrlParam reads null until hydrated, so the deck waits for the client (`hydrated`) before fetching.
   const hydrated = useSyncExternalStore(noSubscribe, () => true, () => false);
 
@@ -142,7 +139,7 @@ export default function AmzBuyBoxDeckPage() {
   const data = isLoading ? undefined : raw;
 
   const [done, setDone] = useState<Map<string, Done>>(() => new Map());
-  const [cur, setCur] = useState<Partial<Record<AmzDeckKind, string>>>({});
+  const [cur, setCur] = useState<string | null>(null);
   const [setOrder, setSetOrder] = useState<string[]>([]);   // codes set this visit, newest last — U undoes the last
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; tone: 'ok' | 'warn' | 'err'; undo?: string } | null>(null);
@@ -159,19 +156,14 @@ export default function AmzBuyBoxDeckPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // The tab: the link's, else New when it has cards (the guide: "Go through first, starting with the New tab"), else Raise.
-  const deck: AmzDeckKind = gWanted ?? ((data?.counts?.new ?? 0) > 0 ? 'new' : 'raise');
-
-  const cards = useMemo(() => (data?.cards ?? []).filter((c) => c.deck === deck), [data, deck]);
+  // ONE RUN (header): every card, in the server's order (New, then Raise, then Cut).
+  const cards = useMemo(() => data?.cards ?? [], [data]);
   const open = cards.filter((c) => !done.has(c.code));
-  // THE TAB COUNTS = still to do (owner, 2026-11-13: "I fixed the NEW but the count in the little bar at the top didnt update") — the
-  // snapshot's cards less those set or left on this visit, so a tab counts down as you work (was the server's fixed counts).
-  const toDo = (k: AmzDeckKind) => (data ? data.cards.filter((c) => c.deck === k && !done.has(c.code)).length : null);
   // The current card: the one you moved to, else the first still to do.
-  const current = cards.find((c) => c.code === cur[deck]) ?? open[0] ?? null;
+  const current = cards.find((c) => c.code === cur) ?? open[0] ?? null;
   const index = current ? cards.indexOf(current) : -1;
 
-  function go(code: string | null) { setCur((p) => ({ ...p, [deck]: code ?? undefined })); }
+  function go(code: string | null) { setCur(code); }
   // The next card still to do after `code` (wraps round to the top), or null when the deck is finished.
   function nextAfter(code: string, doneNow: Map<string, Done>): string | null {
     const i = cards.findIndex((c) => c.code === code);
@@ -230,7 +222,7 @@ export default function AmzBuyBoxDeckPage() {
     const amazon = res.data.amazon;
     setDone((p) => { const n = new Map(p); n.delete(code); return n; });
     setSetOrder((o) => o.filter((c) => c !== code));
-    setCur((p) => ({ ...p, [card.deck]: code }));
+    setCur(code);
     setMsg({ text: `${code} back to ${money(card.our_price)} — ${amazon?.sent ? 'sent to Amazon' : amazon ? `saved, NOT sent: ${amazon.message}` : 'saved'}`, tone: amazon && !amazon.sent ? 'warn' : 'ok' });
   }
 
@@ -239,7 +231,7 @@ export default function AmzBuyBoxDeckPage() {
   }
 
   async function reload() {
-    setDone(new Map()); setCur({}); setSetOrder([]); setMsg(null);
+    setDone(new Map()); setCur(null); setSetOrder([]); setMsg(null);
     await refresh();
   }
 
@@ -252,22 +244,13 @@ export default function AmzBuyBoxDeckPage() {
     <AppShell crumb={<span className="font-medium text-slate-800">Pricing</span>}>
       {/* ONE CENTRED COLUMN (LAYOUT, header): toolbar, progress, card and the result line all the same width. */}
       <div className="mx-auto flex max-w-[55rem] flex-col gap-2.5">
-        {/* 1 TOOLBAR — tabs · how old the reading is. No result message here any more (it sits under the card). */}
+        {/* 1 TOOLBAR — Back · how old the reading is. No tabs (ONE RUN, header); no result message (it sits under the card). */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {/* Back to the tiles — worded "Back", not "Amazon Pricing", so it isn't read as the nav button (owner, 2026-11-13). */}
-          <Link href={from ?? '/amz'} title={from ? 'Back' : 'Back to the New / Raise / Cut tiles'}
+          <Link href={from ?? '/amz'} title={from ? 'Back' : 'Back to Amazon Pricing'}
             className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
             ← Back
           </Link>
-          <div className="inline-flex w-full rounded-lg border border-slate-200 bg-white p-0.5 shadow-sm sm:w-auto">
-            {DECKS.map((d) => (
-              <Link key={d.key} href={`/amz/buybox/deck?g=${d.key}${fromQs}`} title={d.rule}
-                className={'inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm sm:flex-none ' + (d.key === deck ? 'bg-slate-100 font-medium text-slate-900 ring-1 ring-inset ring-slate-200' : 'text-slate-600 hover:bg-slate-50')}>
-                <span className={`inline-block h-2 w-2 rounded-full ${d.dot}`} /> {d.label}
-                <span className="font-semibold tabular-nums text-slate-900">{toDo(d.key) ?? ''}</span>
-              </Link>
-            ))}
-          </div>
           <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 text-sm text-slate-400" title="Read every hour by the cron">
             Read {ago(readMs, now)}{data?.running ? ' · a read is running' : ''}
             <button type="button" onClick={reload} aria-label="Refresh"
@@ -296,9 +279,8 @@ export default function AmzBuyBoxDeckPage() {
             </div>
             <span className="shrink-0 whitespace-nowrap text-sm tabular-nums text-slate-400">
               {index >= 0 ? `${index + 1} of ${cards.length}` : `${cards.length}`} · {setCount} set · {leftCount} left
-              {deck === 'new' && <span className="hidden md:inline" title="New sizes only — a penny under the lead (1% under a self-poster) to get the first sale, never below break-even"> · no raises here</span>}
             </span>
-            <button type="button" onClick={() => setListOpen((o) => !o)} title="Every card in this tab (Q)"
+            <button type="button" onClick={() => setListOpen((o) => !o)} title="Every card (Q)"
               className="ml-auto hidden h-7 shrink-0 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-sm text-slate-600 hover:bg-slate-50 lg:inline-flex">
               {listOpen ? 'Hide list' : 'List'} <kbd className="rounded border border-slate-300 px-1 font-mono text-[10px] text-slate-400">Q</kbd>
             </button>
@@ -338,12 +320,12 @@ export default function AmzBuyBoxDeckPage() {
         )}
       </div>
 
-      {/* THE LIST DRAWER (laptop) — every card in this tab, in order; click one to jump. Lies over the page (fixed), so the card never
-          moves when it opens. Closed on every load. */}
+      {/* THE LIST DRAWER (laptop) — every card, in order; click one to jump. Lies over the page (fixed), so the card never moves when
+          it opens. Closed on every load. */}
       {listOpen && cards.length > 0 && (
         <aside className="fixed inset-y-0 right-0 z-40 hidden w-80 flex-col border-l border-slate-200 bg-white text-sm shadow-xl lg:flex">
           <div className="flex items-center border-b border-slate-100 px-3 py-2.5 text-xs text-slate-500">
-            {DECKS.find((d) => d.key === deck)?.label} · {open.length} to go · {setCount} set · {leftCount} left
+            {open.length} to go · {setCount} set · {leftCount} left
             <button type="button" onClick={() => setListOpen(false)} aria-label="Close the list" title="Close (Esc)"
               className="ml-auto inline-grid h-7 w-7 place-items-center rounded-md text-slate-400 hover:bg-slate-100">✕</button>
           </div>
@@ -425,7 +407,7 @@ function Card({ card, n, busy, setDone, onSet, onLeave, onPrev, onUndo, onNext, 
   // THE REASON — the answer tag (its colour is the only strong one) and why, one line, in full on hover.
   const reason = (
     <>
-      <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-white ${meta.tag}`}>
+      <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-bold uppercase tracking-wider text-white ${meta.tag}`} title={meta.rule}>
         {isNew && card.suggest > card.our_price ? 'New · up' : meta.tagText}</span>
       <span className="shrink-0 tabular-nums text-slate-500">{money(card.suggest)} · {pct(card.our_price, card.suggest)}</span>
       <span className="min-w-0 flex-1 truncate text-slate-600" title={card.suggest_note}>{card.suggest_note}</span>
@@ -468,7 +450,7 @@ function Card({ card, n, busy, setDone, onSet, onLeave, onPrev, onUndo, onNext, 
       code={card.code} groupid={card.groupid} size={size} title={card.title} brand={card.brand} imagename={card.imagename} asin={card.asin}
       overstocked={card.overstocked}
       links={[
-        { href: `/amz/sku/${encodeURIComponent(card.code)}?from=${encodeURIComponent(`/amz/buybox/deck?g=${card.deck}`)}`, label: 'Full price screen →' },      ]}
+        { href: `/amz/sku/${encodeURIComponent(card.code)}?from=${encodeURIComponent('/amz/buybox/deck')}`, label: 'Full price screen →' },      ]}
       reason={reason}
       priceStr={text} setPriceStr={setText} locked={!!setDone}
       now={card.our_price} start={card.suggest} profitNow={card.profit_now} profitAt={profitAt} rrp={card.rrp}

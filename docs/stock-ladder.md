@@ -14,11 +14,18 @@ pricing, and pick a bucket and price it.
 
 | # | Bucket | Moves in when | Leaves when |
 |---|---|---|---|
-| 1 | **Arrived** | stock comes in, moving the stock level from 0 to more than 0 | it sells → 2, or 90 days pass with no sale → 3 |
+| 1 | **Arrived** | NEW: stock comes in through Goods In, moving the stock level from 0 to more than 0 — exactly `utils/newSince.js` | it sells → 2, or 90 days pass with no sale → 3 |
 | 2 | **Sold 90** | a sale | 90 days pass with no sale → 3 (another sale keeps it in 2) |
 | 3 | **Unsold 90** | 90 days pass with no sale | it sells → 2, or 180 days pass with no sale → 4 |
 | 4 | **Unsold 180** | 180 days pass with no sale | it sells → 2, or 9 months pass with no sale → 5 |
 | 5 | **Clearance** | 9 months pass with no sale | only when ALL its stock is gone (a sale keeps it in 5) |
+
+**NEW wins (owner, 2026-12-06).** Step 1 is the NEW rule and nothing else — the same sizes as New Additions' unsold tiles and the Buy
+Box New cards (that day 125, was 120 by the shelf clock; 113 agreed). An unsold new size is on step 1 even where the clock would say
+otherwise (4 were on Clearance, only through stock moved outside Goods In). A size inside the 90 days that is **not new and never sold**
+(put away without Goods In, or topped up on old stock — 5 that day) is on **step 3** (owner: "A") — not new, so unsold stock. Stock sent
+out without Goods In is never new: book it in. The four ALASKA-II sizes (sent to Amazon 27 Nov without Goods In) were recorded in Goods
+In that day, dated 26 Nov, record only (`incoming_stock` 17422–17425, a bclog line) — owner: "mark it in goods in too".
 
 ## Flow
 
