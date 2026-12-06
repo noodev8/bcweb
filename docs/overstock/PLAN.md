@@ -96,6 +96,84 @@ price (`utils/sizePrice.js`).
    yet" — judging a size like this on its recent pace is an open question). To keep the screens quick the ladder is remembered 15
    minutes (`utils/stockLadder.js` header), dropped on Goods In, Inventory adjust and a pressed Update Orders.
 
+9. **OVERSTOCK IS REDEFINED: pairs from a delivery that won't be gone 90 days after that delivery, at the rate they are selling
+   (owner, 2026-12-06: "This overstock number must stay low and we can do something about it").** NOT BUILT YET — the label in
+   `utils/stockLadder.js` is still the old one. Why: the old label counted the wrong thing. It judged a size only AFTER its first 90
+   days (on its 12-month pace), dropped a size the day it stopped selling (it slid to Unsold 90, so the count fell in winter for the
+   wrong reason — that day 737 Birkenstock pairs, £23.9k, that sold this year sat on Unsold 90), counted SKUs (24 of 62 were 1 pair
+   over) and flagged sizes just starting to sell (R1402-16-39 sold 3 in 30 days holding 3). The owner's mindset: sell as much as we
+   can inside 90 days (New stuff 27% → 63%); after 90 days stock drifts to the Clearance window and a sale there is a bonus. So
+   overstock = selling, but bought too many — and it is judged INSIDE the 90 days, while a markdown can still work.
+   - **The clock starts at each delivery (Goods In), any brand** — not New stuff's first-ever arrival, which never sees the big
+     Birkenstock re-buys (first stocked years ago) where the over-buying actually happens.
+   - **No season allowance.** A delivery landing before its season (Zermatt in August) counts as overstock: "that is a buying and
+     planning problem" (owner). The number should show it.
+   - First count that day (judged from day 30 of a delivery, rate = sold since the delivery ÷ days since, one pair may stay in the
+     run): 35 SKUs, 107 pairs, £2.3k at cost, out of 470 pairs held from the last 90 days' deliveries. 9 of the SKUs were selling
+     (61 pairs — 46 of them FLE030-IVES-WHITE-06: 54 held, sold 21 since 28 Sep), 26 had no sale since the delivery. Only 1
+     Birkenstock SKU (its season buy landed June–August, already past 90 days) — expect the number to rise when the spring buy lands.
+     **Corrected the same day: count only the pairs of the delivery itself.** IVES-WHITE-06's 28 Sep delivery was a 5-pair top-up
+     on ~49 pairs already at Amazon; the first count blamed it for all 54. Counting at most the delivery's own pairs: 63 of the 293
+     pairs delivered 30–90 days ago = 21% — 20 pairs (9 SKUs, all Lunar Ives at Amazon) selling but too many, 43 pairs (26 SKUs,
+     2–4 pairs each) not sold since the delivery: first buys of new lines (Caprice, Strive Copenhagen / Oslo, Lunar Evie, Rieker
+     X9165-35) and re-buys of sizes that sold 0–3 in the year before (Remonte D0772 / D0700, Milano 37: 5 bought, 2 sold that year).
+   - Still to decide, one at a time: the headline figure (pairs / £ / a %), the day it starts judging (30 used above; 14 gives 57
+     SKUs, 149 pairs), and what happens to the old label and the overstock tag.
+
+10. **A size with NO SALE since its delivery is overstock — every pair of that delivery, however few (owner, 2026-12-06: "If we
+    haven't sold any, then we are overstock … we don't care about how many we have").** The 30 Nov "3+ pairs, held − 2" floor does
+    not carry over. The point is the action, not the count: press Overstock on the dashboard, open the cards, price them in one go —
+    "effectively a new version of the NEW pricing" (the Buy Box deck's New tab covers an Amazon size's first 30 days with no Amazon
+    sale; Overstock picks up from day 30 of the delivery, any channel). Each delivery answers only for its OWN pairs (the top-up fix
+    in decision 9, owner asked and agreed same day): pairs sell oldest first, so a top-up sits behind every older pair — IVES-WHITE-06's
+    5-pair top-up behind ~49 older pairs counts all 5, and the top-up itself is the buying mistake the number shows. The cap changes
+    only the headline, never which sizes get a card (a card prices the whole size). Left out by design: an old holding with no
+    delivery in the last 90 days, however deep ("after 90 days I don't care" — it drifts to the Clearance window).
+    That day: 84 SKUs, 131 of 293 pairs delivered 30–90 days ago = 45% — 75 SKUs / 111 pairs not sold since the delivery (62 of
+    them at FBA), 9 SKUs / 20 pairs selling but too many (all Lunar Ives at Amazon).
+
+11. **The overstock cards IGNORE review dates — every overstocked size, priced recently or not (owner, 2026-12-06: "We will see
+    when we priced them but act on the percentage when we are 'in the mood' for it").** Pressing Overstock on the dashboard opens
+    ALL of them. Each card shows when the size was last priced. A Due switch stays on the cards (Due = the normal review-date
+    rule) for a quick pass, but the dashboard never opens on it. The percentage is the trigger, not a date: the owner works the
+    cards when the number calls for it. (Replaces the 15 Nov "opens on Due" and its "0 due" — the reason the screen never showed
+    anything to do.)
+
+12. **The new definition REPLACES the old label everywhere (owner, 2026-12-06: "yes, replace it everywhere")** — Daily's Overstock
+    figure, Range, the overstock cards (Amazon + Shopify), the overstock tag on every price screen and on Amazon Order: one meaning,
+    one home (`utils/stockLadder.js`). THE HEADLINE = pairs that won't be gone ÷ every pair of the deliveries being judged (day
+    30–89), INCLUDING sizes that have sold out since — a delivery that sold through is the success the % is measured against (the
+    45% in decision 10 left those out). Known consequence, accepted: the 9 sizes priced as overstock under the old rule (8 Bend /
+    Arizona, 1 Lunar) lose the tag unless a recent delivery puts them back on; their size prices stay.
+    **BUILT 2026-12-06** (not committed): the rule in `utils/stockLadder.js` (rows now carry `delivered_on`, `delivered`,
+    `delivered_days`, `sold_since`; the read returns `over_judged`); `GET /analytics-stock-ladder` → `overstocked.judged`; the
+    Shopify overstock table's columns are Held · Over · Came in (days ago) · Sold since (was Sold 90d); the cards' reason line and
+    the tag's hover say the new rule; Daily and Range show the % (`lib/stockLadder → overstockPct`). Decision 11 needed no build —
+    both doors already opened on All, each card already shows its last change, and the cards already had the All | Due switch.
+    That day on the live DB: **31%** — 131 of 424 pairs, 84 SKUs (75 not sold since the delivery / 111 pairs; 9 selling / 20
+    pairs), 70 of them on the Amazon cards, 40 styles on the Shopify cards; 64 of the 84 on step 1, 14 on step 2, 6 top-ups
+    onto old stock on steps 3 / 5.
+
+13. **The headline's base is CURRENT STOCK (owner, 2026-12-06: "I would prefer to see overstock of current stock").** Headline =
+    pairs that won't be gone ÷ the pairs we HOLD NOW in the sizes being judged (day 30–89 of their delivery). Replaces decision 12's
+    base (every pair delivered, sold out since included — 31%). Weighed and accepted: a size that sells out leaves the base, so a
+    sell-out can nudge the % up; marking down and clearing overstock still brings it down. "Every pair counts if unsold" (decision
+    10) confirmed — no pair kept back for an unsold size. The owner's flow it serves: price NEW items to sell fast (first 30 days,
+    Buy Box New) → selling: raise for profit and re-buy (Buy Box Raise, the order screens) → bought too many / not selling: lower
+    it (OVERSTOCK, day 30–90 of the delivery) → still here after 90 days: let it drift (Unsold 90 → Clearance). A re-buy is a new
+    delivery, so its quantity is judged here too. That day: **50%** — 131 of the 260 pairs held in the 112 sizes being judged.
+    Built the same day (the base only: `utils/stockLadder.js → over_judged`). Explainer graphic for the owner (timeline of a
+    delivery, the shelf as pairs, three worked sizes): (an artifact — deleted 2026-12-06 at the owner's request, out of date once NEW was united)
+
+14. **Overstock is something that is NOT NEW (owner, 2026-12-06).** NEW has one meaning (`utils/newSince.js`: came in at 0 stock —
+    first delivery or a restock after selling out — new for 90 days; New stuff / New Additions is its one screen). A new size that
+    hasn't sold yet is New stuff's work, so it is never Overstocked and leaves the headline's base (`utils/stockLadder.js` → NOT NEW).
+    Overstock keeps: TOP-UPS bought while still holding stock (no sale since → every pair of the top-up; selling too slowly → the
+    pairs left at day 90), and NEW sizes that HAVE sold (ticked off on New stuff) but are too deep to be gone by day 90 — otherwise
+    no screen would own them (Claude's reading of the owner's "yes agree", flagged to the owner). One home per size.
+    That day: **23%** — 38 of 166 pairs, 17 sizes (8 top-ups not sold since / 18 pairs; 9 selling too slowly / 20 pairs, all Lunar
+    Ives; 7 of the 17 are new sizes that have sold). Was 50% (131 of 260) before NEW was taken out.
+
 ## The build, in order (built 2026-11-15 — migration `20261115b_size_price_kind.sql` to apply before the server deploy)
 
 1. **Size price kind** — `shopify_size_price.kind` ('clearance' | 'overstock', existing rows 'clearance'; the log too). `utils/sizePrice.js`

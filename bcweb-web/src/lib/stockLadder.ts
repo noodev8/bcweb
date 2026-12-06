@@ -10,12 +10,12 @@ step is for. Arrived and Sold 90 have no cards (the Buy Box prices those sizes),
 =======================================================================================================================================
 */
 
-import type { LadderListKey, LadderWhen } from '@/lib/api';
+import type { LadderListKey, LadderOverWhy, LadderWhen, StockLadder } from '@/lib/api';
 
 export const LIST_TEXT: Record<LadderListKey, { name: string; rule: string }> = {
   arrived: { name: 'Arrived', rule: 'came in from 0 stock' },
   sold: { name: 'Sold 90', rule: 'sold in 90 days' },
-  overstocked: { name: 'Overstocked', rule: "over 4 months' worth · or unsold 30+ days with 3+ in stock" },
+  overstocked: { name: 'Overstocked', rule: "won't be gone 90 days after it came in" },
   unsold90: { name: 'Unsold 90', rule: '91 to 180 days' },
   unsold180: { name: 'Unsold 180', rule: 'to 9 months' },
   clearance: { name: 'Clearance', rule: '9 months + · until sold out' },
@@ -27,13 +27,14 @@ export const CARD_LISTS: LadderListKey[] = ['overstocked', 'unsold90', 'unsold18
 export const isLadderList = (v: string | null): v is LadderListKey => !!v && v in LIST_TEXT;
 
 // The step's aim for one size — the card's reason line.
-// Overstocked has two ways on (server utils/stockLadder.js → over_why): 'cover' = over 4 months' worth at its pace; 'unsold' = step 1,
-// no sale for 30+ days with 3+ held (owner, 2026-11-17; 3+ from 2026-11-30) — then the pairs over are all but two.
-export function stepAim(key: LadderListKey, idleDays: number, over: number, overWhy?: 'cover' | 'unsold' | null): string {
+// Overstocked (server utils/stockLadder.js → over_why, owner 2026-12-06): 'unsold' = no sale in the inDays since its latest delivery
+// (every pair of it is over); 'selling' = it sells, but `over` pairs of that delivery won't be gone by its day 90.
+export function stepAim(key: LadderListKey, idleDays: number, over: number, overWhy?: LadderOverWhy, inDays?: number | null): string {
+  const pairs = `${over} pair${over === 1 ? '' : 's'}`;
   switch (key) {
     case 'overstocked': return overWhy === 'unsold'
-      ? `Overstocked — no sale in ${idleDays} days since it came in · keep 1, sell down ${over}`
-      : `Overstocked — ${over} pair${over === 1 ? '' : 's'} over 4 months' worth · sell down`;
+      ? `Overstocked — no sale in the ${inDays ?? idleDays} days since it came in · ${pairs} to sell`
+      : `Overstocked — ${pairs} won't be gone 90 days after ${inDays != null ? `it came in ${inDays} days ago` : 'it came in'} · sell down`;
     case 'unsold90': return `Unsold ${idleDays} days — a gentle cut`;
     case 'unsold180': return `Unsold ${idleDays} days — a firmer cut`;
     case 'clearance': return `Clearance — no sale for ${idleDays} days · clear the lot, a loss is OK`;
@@ -54,8 +55,8 @@ const STUCK_AIM: Partial<Record<LadderListKey, string>> = {
 export function shopifyStepReason(key: LadderListKey, f: ShopifyStepFacts): string {
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
   if (key === 'arrived') return `Arrived — ${plural(f.onStep, 'size')} waiting for a first sale`;
-  // Overstocked (docs/overstock/PLAN.md decision 4): the sizes and the pairs over — what needs to sell. "Over" is beyond 4 months'
-  // worth, or for a size not sold since it came in (30+ days, 3+ held) all but two pairs (2026-11-17; 3+ from 2026-11-30); the card's table says which.
+  // Overstocked (docs/overstock/PLAN.md decisions 4, 9–10): the sizes and the pairs over — what needs to sell. "Over" = the pairs of
+  // its latest delivery that won't be gone by day 90 (every pair, if none sold since); the card's table says which.
   if (key === 'overstocked') return `Overstocked — ${plural(f.onStep, 'size')}, ${plural(f.over ?? 0, 'pair')} over`;
   const aim = STUCK_AIM[key];
   if (!aim) return `${LIST_TEXT[key].name} — ${plural(f.onStep, 'size')}`;
@@ -90,3 +91,11 @@ export const stepBoxHref = (key: LadderListKey) => (CHOICE_STEPS.includes(key) ?
 export const stepListHref = (key: LadderListKey, chip?: LadderChip) => (key === 'clearance' ? CLEARANCE_HREF
   : `/analytics/slow-sizes/step?key=${key}${CHOICE_STEPS.includes(key) && key !== 'arrived' ? '&side=amazon' : ''}`
     + `${chip && (chip !== 'due' || key === 'overstocked') ? `&when=${chip}` : ''}`);   // Overstocked opens on All, so its Due is spelt out
+
+// THE OVERSTOCK HEADLINE (owner, 2026-12-06 — docs/overstock/PLAN.md decisions 12–13): the pairs that won't be gone 90 days after
+// their delivery, as a % of the pairs we HOLD NOW in the sizes being judged (day 30–89 of their delivery) — "overstock of current
+// stock". To keep LOW. Daily and Range both read it, so they always agree. null until loaded, or from an old server without `judged`.
+export function overstockPct(o: StockLadder['overstocked'] | undefined): number | null {
+  if (!o || o.judged === undefined) return null;
+  return o.judged > 0 ? Math.round((o.over / o.judged) * 100) : 0;
+}

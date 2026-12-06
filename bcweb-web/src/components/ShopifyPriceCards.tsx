@@ -380,15 +380,16 @@ function Card({ row, all, reason, n, of, busy, done, review, onReview, showSizes
       priceStr={priceStr} setPriceStr={setPriceStr}
       now={now} profitAt={(p) => profitAt(row, p)} rrp={row.rrp}
       market={<>
-        {/* OVERSTOCKED SIZES (decision 4) — one row each: held · over · sold 90d · its own price box · profit a pair at it. */}
+        {/* OVERSTOCKED SIZES (decision 4; columns 2026-12-06) — one row each: held · over · came in · sold since · its own price box · profit a pair at it. */}
         {over && over.length > 0 && (
           <table className="mb-2 w-full text-sm">
             <thead>
               <tr className="text-left text-xs text-slate-400">
                 <th className="py-0.5 pr-3 font-normal">Overstocked</th>
                 <th className="py-0.5 pr-3 text-right font-normal">Held</th>
-                <th className="py-0.5 pr-3 text-right font-normal" title="Pairs beyond 4 months' worth at its 12-month pace">Over</th>
-                <th className="py-0.5 pr-3 text-right font-normal">Sold 90d</th>
+                <th className="py-0.5 pr-3 text-right font-normal" title="Pairs of its latest delivery that won't be gone 90 days after it came in">Over</th>
+                <th className="py-0.5 pr-3 text-right font-normal">Came in</th>
+                <th className="py-0.5 pr-3 text-right font-normal">Sold since</th>
                 <th className="py-0.5 pr-3 font-normal">Size price</th>
                 <th className="py-0.5 text-right font-normal">Profit a pair</th>
               </tr>
@@ -404,7 +405,8 @@ function Card({ row, all, reason, n, of, busy, done, review, onReview, showSizes
                     <td className="py-1 pr-3 font-medium tabular-nums">{z.size}</td>
                     <td className="py-1 pr-3 text-right tabular-nums">{z.held}{z.fba > 0 && <span className="text-xs text-slate-400"> · {z.fba} at Amazon</span>}</td>
                     <td className="py-1 pr-3 text-right font-semibold tabular-nums">{z.over}</td>
-                    <td className="py-1 pr-3 text-right tabular-nums">{z.sold90}</td>
+                    <td className="whitespace-nowrap py-1 pr-3 text-right tabular-nums">{z.in_days != null ? `${z.in_days} days ago` : '–'}</td>
+                    <td className="py-1 pr-3 text-right tabular-nums">{z.sold_since ?? '–'}</td>
                     <td className="py-1 pr-3">
                       <span className="inline-flex items-center gap-1">
                         {[-5, -2, -1].map((d) => <button key={d} type="button" onClick={() => nudgeSize(z.code, d)} className={step}>−£{-d}</button>)}

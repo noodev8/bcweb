@@ -65,7 +65,7 @@ const day = (x) => { const [y, m, d] = x.split('-').map(Number); return Date.UTC
 
 // THE PACE RULE (see DEEP in the header) — the pairs a size should hold to cover `coverDays` at its 12-month pace: net units sold in
 // 12 months over the days it has been here (first seen; null = before the log = old), capped at 365; rounded up, never below 1.
-// Shared with the Stock ladder's Overstocked label (utils/stockLadder.js, cover = 4 months).
+// (Was shared with the Stock ladder's Overstocked label until 2026-12-06, when that became a per-delivery rule — utils/stockLadder.js.)
 function keepFor(sold12, daysHere, coverDays) {
   const paceDays = Math.min(daysHere ?? PACE_CAP_DAYS, PACE_CAP_DAYS);
   return Math.max(1, Math.ceil((sold12 * coverDays) / Math.max(paceDays, 1)));

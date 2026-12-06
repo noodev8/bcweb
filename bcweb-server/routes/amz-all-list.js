@@ -197,7 +197,7 @@ router.get('/', async (req, res) => {
 
     // THE RULE (header): each row's half, and whether it is due.
     const side = await readBuyBoxSide(pool);
-    // NEW ADDITIONS' BUY BOX (header, ?new=1): the unsold new SKUs, code -> first arrivals. PICKED styles (?g=) come whole — every new
+    // NEW ADDITIONS' BUY BOX (header, ?new=1): the unsold new SKUs (utils/newSince.js), code -> the day each came in at 0. PICKED styles (?g=) come whole — every new
     // SKU read (sold too) only for their dates; the style filter below does the picking.
     const picked = newOnly && gList.length > 0;
     const fresh = !newOnly ? null : picked ? await newSkus(query, sideParams(side).bb) : await unsoldNewSkus(query, sideParams(side).bb);
@@ -259,7 +259,8 @@ router.get('/', async (req, res) => {
         when: w,
         ladder_idle_days: ladder.members.get(r.code).idle_days,   // days without a sale (utils/stockLadder.js, Range's idle clock)
         ladder_over: ladder.members.get(r.code).over,             // pairs over (Overstocked only, else 0)
-        ladder_over_why: ladder.members.get(r.code).over_why,     // 'cover' (4 months' worth) | 'unsold' (step 1: 30+ days, 2+ held) | null
+        ladder_over_why: ladder.members.get(r.code).over_why,     // 'selling' (won't be gone by day 90 of its delivery) | 'unsold' (no sale since it) | null
+        ladder_in_days: ladder.members.get(r.code).in_days,       // days since its latest delivery (Overstocked's clock), else null
         ladder_units: ladder.members.get(r.code).units,           // local + FBA, one number (the ladder's stock)
       } : {}),
       ...(lost ? { bb_gap: lost.get(r.code) } : {}),             // our price − the Buy Box holder's, postage included (?lost=)

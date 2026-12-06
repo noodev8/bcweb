@@ -508,9 +508,9 @@ export interface ShopifyCardSize {
   own_kind?: 'clearance' | 'overstock' | null;   // where that size price was set (docs/overstock/PLAN.md decision 2)
   overstocked?: boolean;         // the Stock ladder's Overstocked label today, every size — THE OVERSTOCK TAG (decision 8)
 }
-// One OVERSTOCKED size on an overstock card (server utils/overstockCards.js): pairs held (local + Amazon), of them at Amazon, pairs over
-// 4 months' worth, units sold in 90 days (any channel, net).
-export interface OverstockSize { code: string; size: string; held: number; fba: number; over: number; sold90: number }
+// One OVERSTOCKED size on an overstock card (server utils/overstockCards.js): pairs held (local + Amazon), of them at Amazon, pairs of
+// its latest delivery that won't be gone by day 90, days since that delivery, units sold since it (any channel, net).
+export interface OverstockSize { code: string; size: string; held: number; fba: number; over: number; in_days?: number | null; sold_since?: number | null }
 export interface ShopifyCard {
   imagename: string | null; handle: string | null;
   profit_line: { per_pound: number; at_zero: number } | null;   // profit a pair = per_pound * price + at_zero (server shopifyProfit)
@@ -681,7 +681,7 @@ export interface AmzPriceCard extends AmzWinnerRow {
   sales_rank?: number | null;   // Amazon Fashion Best Sellers Rank (the parent's — a family figure), latest Buy Box read
   last_change?: AmzLastChange | null;
   // A Stock ladder list's sizes (?step=) also carry these (server utils/stockLadderList.js).
-  when?: LadderWhen; ladder_idle_days?: number; ladder_over?: number; ladder_over_why?: 'cover' | 'unsold' | null; ladder_units?: number;
+  when?: LadderWhen; ladder_idle_days?: number; ladder_over?: number; ladder_over_why?: LadderOverWhy; ladder_in_days?: number | null; ladder_units?: number;
   bb_gap?: number | null;   // ?lost= only: our price − the Buy Box holder's, postage included
   days_left?: number | null; // ?new=1 only: days before the size leaves New Additions (90 − days since its first Goods In)
 }
@@ -1929,13 +1929,18 @@ export function getSlowSizes() {
 }
 
 // THE STOCK LADDER (server: routes/analytics-stock-ladder.js, rules in utils/stockLadder.js; design docs/stock-ladder.md) — every held
-// SKU on one of five steps, plus the Overstocked label on step 2 (its SKUs are INSIDE step 2's count). Counts only for now.
+// SKU on one of five steps, plus the Overstocked label (any step; its SKUs are INSIDE the steps' counts). Counts only for now.
 export type LadderStepKey = 'arrived' | 'sold' | 'unsold90' | 'unsold180' | 'clearance';
+// Why a size is Overstocked (server utils/stockLadder.js, 2026-12-06): 'unsold' = no sale since its latest delivery; 'selling' = it
+// sells, but pairs of that delivery won't be gone by its day 90. ('cover' = the old 4 months' rule, an old server.)
+export type LadderOverWhy = 'selling' | 'unsold' | 'cover' | null;
 export interface StockLadder {
   today: string;
   held: { skus: number; units: number };
   steps: { step: number; key: LadderStepKey; skus: number; units: number }[];
-  overstocked: { skus: number; units: number; over: number };
+  // over = the delivery pairs that won't be gone by day 90; judged = the pairs we hold now in the sizes being judged (day 30–89 of
+  // their delivery). THE HEADLINE = over ÷ judged (docs/overstock/PLAN.md decisions 12–13). judged is absent from an old server.
+  overstocked: { skus: number; units: number; over: number; judged?: number };
 }
 export function getStockLadder() {
   return request<StockLadder>({ url: '/analytics-stock-ladder', method: 'GET' }, (b) => ({
@@ -1949,7 +1954,7 @@ export function getStockLadder() {
 export type LadderListKey = LadderStepKey | 'overstocked';
 export type LadderWhen = 'due' | 'week' | 'later' | 'buybox';
 export interface LadderListRow extends AmzWinnerRow {
-  when: LadderWhen; ladder_idle_days: number; ladder_over: number; ladder_over_why?: 'cover' | 'unsold' | null; ladder_units: number;
+  when: LadderWhen; ladder_idle_days: number; ladder_over: number; ladder_over_why?: LadderOverWhy; ladder_in_days?: number | null; ladder_units: number;
 }
 export function getLadderList(step: LadderListKey) {
   return request<{ total: number; truncated: boolean; stepSkus: number; rows: LadderListRow[] }>(
@@ -5475,14 +5480,14 @@ export interface ProcessSizeChannel {
 }
 export interface ProcessSizeRow {
   code: string; groupid: string; title: string | null; brand: string | null; size: string;
-  firstIn: string;               // the SKU's EARLIEST-EVER Goods In arrival (YYYY-MM-DD)
+  firstIn: string;               // the day it CAME IN AT 0 STOCK (YYYY-MM-DD) — server utils/newSince.js
   ageDays: number;               // days since then (London date)
   daysLeft: number;              // 90 − ageDays: days before it leaves the list (sold or not)
   localStock: number; fbaStock: number;
   amzLive: number;   // sellable at FBA now (amzfeed.amzlive) — fbaStock also counts Amazon-bound local pairs
   amzTotal: number;  // amzfeed.amztotal — live + on its way / reserved at Amazon (0 = nothing at Amazon: not sent)
   amzInbound: number; // units still on their way IN to Amazon (size history) — > 0 "On its way to Amazon", else "At Amazon — processing"
-  bought: number;                // pairs booked in on Goods In (every arrival of the SKU)
+  bought: number;                // pairs booked in on Goods In since it came in at 0
   onAmz: boolean;                // the size has an amzfeed listing (FBA, 0-stock ones too)
   // PRICE DUE — the pricing screens' own Due. Amazon per SIZE; Shopify per STYLE (the same on each of its sizes).
   amzPrice: number | null;       // the CURRENT Amazon price — a pending / uploaded change since the last import beats the feed

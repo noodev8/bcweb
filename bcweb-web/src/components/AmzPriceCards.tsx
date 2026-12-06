@@ -398,7 +398,7 @@ function Card({ mode, step, card, n, of, busy, done, review, onReview, onSet, on
     : mode === 'new' && card.days_left != null ? { ...statusOf(card), text: `${card.days_left} day${card.days_left === 1 ? '' : 's'} left on New Additions · ${statusOf(card).text}` }
     : mode !== 'due' ? statusOf(card) : null;
   // STEP CARDS (header): the step's aim is the reason line; a Buy Box size shows the Buy Box suggestion instead.
-  const aim = mode === 'step' && step ? stepAim(step, card.ladder_idle_days ?? 0, card.ladder_over ?? 0, card.ladder_over_why) : null;
+  const aim = mode === 'step' && step ? stepAim(step, card.ladder_idle_days ?? 0, card.ladder_over ?? 0, card.ladder_over_why, card.ladder_in_days) : null;
 
   return (
     <AmzCardFrame

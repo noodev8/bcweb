@@ -7,17 +7,16 @@ Purpose: THE NEW SKUS — prospect performance (owner, 2026-11-05: "I want to se
          Reports → New Additions (the list behind that figure — owner, same day: the screen and the tile must count the same thing;
          "our intention here is to get the 25% as high as possible"). ONE query, so the tile and the list can't drift.
 
-  IN: every SKU whose EARLIEST-EVER Goods In arrival (incoming_stock, read across ALL of it) is in the last NEW_DAYS (90) days. The
-      style's created date plays no part — a new size of an old style counts from its own first arrival. A REBUY of a SKU first booked
-      in before the window is OUT, however long ago ("anything that has arrived over 90 days is a different problem" — Slow /
-      Clearance). Goods In starts 2024-12-31 and may be pruned to ~3 years; a SKU with no arrival on record that is bought again then
-      counts as new (owner: "treat them as new when they are rebought"). A SKU never booked in (a test listing on placeholder stock)
-      is not on the list until it is.
-  SOLD: netted a sale on ANY channel — AMZ, SHP, CM3 (the shop counter), EBY (eBay, owner) — ON OR AFTER that first arrival, net of
+  IN: every SKU that CAME IN AT 0 STOCK in the last NEW_DAYS (90) days — its first delivery ever, or a restock after it sold out —
+      THE copy of NEW is utils/newSince.js (owner, 2026-12-06: "unite NEW"; read its header). first_in = that day (NEW SINCE). The
+      style's created date plays no part — a new size of an old style counts from its own arrival. A TOP-UP while pairs are still
+      held is not new. (Until 2026-12-06 only a SKU's EARLIEST-EVER Goods In counted, so a restock after selling out never did.)
+      A SKU never booked in (a test listing on placeholder stock) is not on the list until it is.
+  SOLD: netted a sale on ANY channel — AMZ, SHP, CM3 (the shop counter), EBY (eBay, owner) — ON OR AFTER that arrival, net of
       returns (sold one and it came back = not sold). Once sold it is ticked off for good: "a SKU arrives and is sold, it is notched
       off. We buy more, sell more is irrelevant." New stock landing pulls the % DOWN on purpose — the owner's signal to slow buying
       until it is healthy; don't "fix" that with a maturity window (rejected).
-  DAYS LEFT: NEW_DAYS − days since first arrival. An unsold SKU that reaches 90 days leaves the list (and the % — it drops out of
+  DAYS LEFT: NEW_DAYS − days since it came in at 0 (first_in). An unsold SKU that reaches 90 days leaves the list (and the % — it drops out of
       both sides, so the % can rise without a sale); the screen sorts on it so a size is priced BEFORE it drops out.
   AMAZON PENDING (owner, 2026-11-19: "show pending orders on the new additions as well", then the same day: "count the amz pending
       ones in the %"): amz_pending, the units of the SKU in an Amazon order still Pending (amz_pending_order — utils/amzOrderSync.js;
@@ -43,7 +42,7 @@ PRICE DUE (owner, 2026-11-05, option A — New Additions' own "Look again" revie
   the shop sells at RRP, "unfair to give it to Shopify") · EBY eBay.
   Stock: local = sellable localstock (#FREE — CLAUDE.md, never stockvariants), the stock Shopify and the shop both sell from;
   fba = amzfeed.amzlive, Amazon's sellable FBA units, PLUS the Amazon-bound local units (LOCAL_SQL / AMZ_BOUND_SQL below).
-  Bought = pairs booked in on Goods In, SUM(GREATEST(quantity_added, 1)) — every arrival of the SKU, the first included.
+  Bought = pairs booked in on Goods In since it came in at 0, SUM(GREATEST(quantity_added, 1)) — that delivery and any top-up after.
   Size = suffix after the last '-' (CLAUDE.md — not RIGHT(code,2)), sorted numerically where it is a number.
 
 HISTORY: until 2026-11-05 the screen listed every size of every STYLE CREATED in 90 days with a pairs Sold % and its own review
@@ -56,6 +55,7 @@ const { dueSql } = require('./amzDue');
 const { NEW_DAYS } = require('./portfolioStatus');
 const { AMZ_NOW_CTES } = require('./amzNow');
 const { safeNumeric } = require('./sql');
+const { NEW_SINCE_CTES, isSoldSinceNew } = require('./newSince');
 
 const CHANNELS = ['AMZ', 'SHP', 'CM3', 'EBY'];
 
@@ -71,12 +71,8 @@ const AMZ_BOUND_SQL = `COALESCE(l.deleted, 0) = 0 AND l.qty > 0
 const NEW_SKUS_SQL = `
   WITH ${AMZ_NOW_CTES},
   today AS (SELECT (now() AT TIME ZONE 'Europe/London')::date AS d),
-  f AS (
-    SELECT i.code, MIN(i.arrival_date)::date AS first_in, SUM(GREATEST(i.quantity_added, 1)) AS bought
-      FROM incoming_stock i
-     GROUP BY i.code
-    HAVING MIN(i.arrival_date) >= (SELECT d FROM today) - $1::int
-  ),
+  ${NEW_SINCE_CTES('$1', '(SELECT d FROM today)')},
+  f AS (SELECT code, first_in, bought FROM new_since),   -- THE NEW SKUS (header IN — utils/newSince.js)
   sz AS (
     SELECT f.code, f.first_in, f.bought, COALESCE(m.groupid, f.code) AS groupid, m.next_amz_price_review,
            SUBSTRING(f.code FROM '[^-]*$') AS size
@@ -158,8 +154,8 @@ const NEW_SKUS_SQL = `
 `;
 
 // THE STYLE'S OTHER SIZES — for the size run only, never counted (owner, 2026-11-05, on Capri 4 Black showing one lone tile: "Show all
-// sizes and enable the sizes that still havnt sold"). Every size of a style on the list that is NOT a new SKU: first booked in before the
-// window (it has aged out, sold or not — Slow / Clearance's problem now) or never booked in but holding stock. A size never booked in
+// sizes and enable the sizes that still havnt sold"). Every size of a style on the list that is NOT a new SKU: not in at 0 in the window
+// (aged out, sold or not, or only topped up) or never booked in but holding stock. A size never booked in
 // and holding nothing is one we never bought (the edge 36s / UK 8s) and stays hidden, as before. $1 = the new SKU codes.
 const OTHER_SIZES_SQL = `
   SELECT m.groupid, m.code, SUBSTRING(m.code FROM '[^-]*$') AS size,
@@ -178,7 +174,7 @@ const OTHER_SIZES_SQL = `
 function netUnits(row) {
   return CHANNELS.reduce((n, ch) => n + Number((row.sales && row.sales[ch] && row.sales[ch].net) || 0), 0);
 }
-const isNewSold = (row) => netUnits(row) > 0 || (Number(row.amz_pending) || 0) > 0;
+const isNewSold = (row) => isSoldSinceNew(netUnits(row), row.amz_pending);   // THE rule lives in utils/newSince.js
 
 // EVERY NEW SKU (New Additions' tiles, sold or not), code -> { groupid, first_in, style_first_in, days_left, sold } — the style's earliest
 // first arrival is the screen's default order (newest added at the top). `bb` = utils/amzDue.js → sideParams(side).bb, as for NEW_SKUS_SQL.

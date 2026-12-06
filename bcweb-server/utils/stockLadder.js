@@ -25,15 +25,29 @@ CLEARANCE HOLDS (step 5): a SKU is on step 5 when, at ANY point while we have he
          pair's arrival is not seen (the run may have started earlier), so the test can only under-count, never wrongly mark.
          9 months = calendar months, utils/onShelf.js → clearanceCutoff.
 
-OVERSTOCKED — a LABEL on steps 1 and 2, never a step. Two ways on (`over_why`):
-  'cover'  (step 2, owner 2026-11-15): we hold MORE than 4 months' worth at its selling rate (90
-         days' ideal + one month's buffer). Even 1 pair over counts (the Deep sellers 3-pair minimum was never approved — dropped here;
-         Deep sellers itself is unchanged until it is replaced). Rate = THE pace rule, utils/deepSizes.js → keepFor (12-month pace over
-         the days it has been here). Judged only once a SKU is past its first 90 days here, as Deep sellers — before that it has no
-         fair rate. over = held − 4 months' worth: the pairs to sell off.
-  'unsold' (step 1, owner 2026-11-17 — "if not sold in 30 days and we have a number of items in stock"): MORE than 30 days here
-         with no sale and 3+ pairs held (owner 2026-11-30: loosened from 2+). 1 or 2 pairs is never overstocked; over = held − 2. A first sale moves it to step 2 (the 'cover'
-         test then judges it); no sale moves it to step 3 on day 91, where no label is worked out — one place at a time.
+OVERSTOCKED — a LABEL, never a step (owner, 2026-12-06 — docs/overstock/PLAN.md decisions 9–12; replaced the 15 / 17 / 30 Nov rule
+         "over 4 months' worth at its 12-month pace, or unsold 30+ days with 3+ held"). THE QUESTION: will the pairs of a DELIVERY be
+         gone 90 days after that delivery, at the rate they are selling? Owner: "we try and sell as much as we can inside 90 days.
+         After 90 days, I'm starting not to care" — overstock is the over-buy, judged INSIDE the 90 days while a markdown can work.
+  THE DELIVERY = the size's LATEST Goods In arrival (incoming_stock) in the last OVER_WINDOW_DAYS; its pairs = every pair booked in
+         for the size in those 90 days. Any brand, any channel, any step (a top-up onto old stock keeps its step — see A TOP-UP above —
+         but is judged here all the same). JUDGED from day OVER_JUDGE_DAYS (before that the rate means nothing; the Buy Box deck's New
+         tab covers an Amazon size's first 30 days) to day 89. No season allowance: a delivery landing before its season counts —
+         "that is a buying and planning problem" (owner).
+  SOLD SINCE = net units sold since the delivery day, any channel (returns net off; <= 0 = no sale).
+  'unsold'  no sale since the delivery: EVERY pair of it is over, however few ("If we haven't sold any, then we are overstock … we
+            don't care about how many we have" — the old 3+ pairs floor is gone).
+  'selling' it sells, but at that rate pairs will be left on day 90: over = held − (rate × days to day 90), rounded down, less ONE
+            pair allowed to stay in the run.
+  BOTH capped at the delivery's own pairs: pairs sell oldest first, so a top-up waits behind every older pair and answers only for
+         itself (IVES-WHITE-06, 2026-12-06: 5 pairs onto ~49 older ones = 5 over, not 46). An old holding with no delivery in 90 days
+         is never overstocked, however deep — it drifts to the Clearance window by design.
+  NOT NEW (owner, 2026-12-06: "Overstock is something that is not new"): a size that is NEW and hasn't sold yet (utils/newSince.js →
+         readUnsoldNew — came in at 0 within 90 days, no sale since) is New stuff's work, so it is never Overstocked and is out of the
+         base below. One home per size. A new size that HAS sold (ticked off on New stuff) is judged here as normal, and so is a top-up.
+  JUDGED PAIRS (the headline's base, `over_judged`) = the pairs we HOLD NOW in the sizes being judged (owner, 2026-12-06: "I would
+         prefer to see overstock of current stock") — of the recent stock on the shelf, how much won't be gone in time. A size that
+         sold out since its delivery is out of it (it has nothing on the shelf). Headline = over ÷ judged (Daily and Range).
 
 STOCK = local #FREE not deleted + amzfeed.amztotal, one number (utils/slowSizes.js). Computed live; nothing stored. READ-ONLY.
 
@@ -50,9 +64,10 @@ THE OVERSTOCK TAG (owner, 2026-11-30 — docs/overstock/PLAN.md decision 8): "I 
 =======================================================================================================================================
 Exports:
   STEPS                                  [{ step: 1, key: 'arrived' }, … { step: 5, key: 'clearance' }]
-  OVER_COVER_DAYS                        days of cover before Overstocked (4 months)
-  ARRIVED_OVER_DAYS, ARRIVED_OVER_UNITS   step 1's Overstocked test: more than 30 days, 3+ pairs
-  readStockLadder() -> { today, skus: [{ code, groupid, units, step, idle_days, last_sale, overstocked, over, over_why }] }
+  OVER_WINDOW_DAYS, OVER_JUDGE_DAYS       a delivery is judged from day 30 to day 89 (header, OVERSTOCKED)
+  readStockLadder() -> { today, over_judged, skus: [{ code, groupid, units, step, idle_days, last_sale, overstocked, over,
+                                                     over_why ('unsold' | 'selling' | null), delivered_on, delivered, delivered_days,
+                                                     sold_since }] }   (delivered_* / sold_since null unless a delivery is judged)
                          (remembered CACHE_MINUTES — header; read only, shared)
   forgetStockLadder()                    drop the remembered answer (after a stock / sales write)
   overstockedCodes(ladder?) -> Set of codes overstocked NOW (pass a readStockLadder() result already in hand to skip a second read)
@@ -62,7 +77,7 @@ Exports:
 const { query } = require('../database');
 const { readSlowSizes, datedFromFirstArrival } = require('./slowSizes');
 const { netSaleDates, clearanceCutoff } = require('./onShelf');
-const { keepFor, NEW_DAYS } = require('./deepSizes');
+const { readUnsoldNew } = require('./newSince');
 
 const STEPS = [
   { step: 1, key: 'arrived' },
@@ -73,11 +88,8 @@ const STEPS = [
 ];
 const WINDOW_DAYS = 90;                         // steps 1 and 2
 const UNSOLD_180_DAYS = 180;                    // step 3 ends here
-const OVER_COVER_DAYS = Math.round((365 / 12) * 4);   // 4 months' worth = 122 days
-const ARRIVED_OVER_DAYS = 30;                   // step 1: unsold MORE than this many days …
-const ARRIVED_OVER_UNITS = 3;                   // … holding at least this many pairs = Overstocked (held − 2 over)
-
-const day = (x) => { const [y, m, d] = x.split('-').map(Number); return Date.UTC(y, m - 1, d) / 86400000; };
+const OVER_WINDOW_DAYS = 90;                    // a delivery must be gone within this many days (OVERSTOCKED, header) …
+const OVER_JUDGE_DAYS = 30;                     // … and is judged from this day of it
 
 // A 9-month gap anywhere in the dates (oldest first), the last one ending today. Same-format date strings compare as text.
 function hadNineMonthGap(datesOldestFirst, today) {
@@ -113,22 +125,18 @@ async function computeStockLadder() {
   await datedFromFirstArrival(sizes, today, cutoff);
   const codes = sizes.map((s) => s.code);
 
-  const [sales, soldQ, firstQ] = await Promise.all([
+  const [sales, delivQ, unsoldNew] = await Promise.all([
     netSaleDates(codes),
-    query(`SELECT code, SUM(qty)::int AS s12 FROM sales
-            WHERE code = ANY($1::text[]) AND solddate > (now() AT TIME ZONE 'Europe/London')::date - 365
-            GROUP BY code`, [codes]),
-    // FIRST SEEN, as utils/deepSizes.js: the earlier of the first Goods In arrival and the first sale ever.
-    query(`SELECT code, to_char(MIN(d), 'YYYY-MM-DD') AS d FROM (
-             SELECT code, MIN(arrival_date) AS d FROM incoming_stock WHERE code = ANY($1::text[]) GROUP BY code
-             UNION ALL
-             SELECT code, MIN(solddate) FROM sales WHERE code = ANY($1::text[]) AND qty > 0 GROUP BY code
-           ) x WHERE d IS NOT NULL GROUP BY code`, [codes]),
+    // OVERSTOCKED (header): every size whose latest delivery in the window is being judged (sold out since = not held, so no row below).
+    query(`WITH d AS (
+             SELECT code, MAX(arrival_date) AS last_in, SUM(GREATEST(quantity_added, 1))::int AS pairs
+               FROM incoming_stock WHERE arrival_date > $1::date - $2::int AND code IS NOT NULL GROUP BY code)
+           SELECT d.code, to_char(d.last_in, 'YYYY-MM-DD') AS last_in, ($1::date - d.last_in)::int AS days, d.pairs,
+                  (SELECT COALESCE(SUM(s.qty), 0) FROM sales s WHERE s.code = d.code AND s.solddate >= d.last_in)::int AS sold
+             FROM d WHERE $1::date - d.last_in >= $3::int`, [today, OVER_WINDOW_DAYS, OVER_JUDGE_DAYS]),
+    readUnsoldNew(query, today),   // NOT NEW (header): New stuff's sizes are never Overstocked
   ]);
-  const sold12 = new Map(soldQ.rows.map((r) => [r.code, Math.max(Number(r.s12) || 0, 0)]));
-  const first = new Map(firstQ.rows.map((r) => [r.code, r.d]));
-  const t = day(today);
-
+  const deliv = new Map(delivQ.rows.map((r) => [r.code, r]));
   const skus = sizes.map((s) => {
     // Clearance holds: any 9-month gap since the oldest held pair arrived (or since first arrival, for a never-sold SKU).
     const runFrom = s.last_sale ? s.on_shelf : today;   // never sold: idle_days already runs from its first arrival
@@ -141,22 +149,31 @@ async function computeStockLadder() {
     else if (s.idle_days <= UNSOLD_180_DAYS) step = 3;
     else step = 4;
 
+    // OVERSTOCKED (header): the latest delivery's pairs that won't be gone by its day 90.
+    const dv = unsoldNew.has(s.code) ? null : (deliv.get(s.code) || null);
     let over = 0;
     let overWhy = null;
-    if (step === 1 && s.idle_days > ARRIVED_OVER_DAYS && s.units >= ARRIVED_OVER_UNITS) {
-      over = s.units - 2;
-      overWhy = 'unsold';
+    if (dv) {
+      if (dv.sold <= 0) {
+        over = Math.min(s.units, dv.pairs);
+        overWhy = 'unsold';
+      } else {
+        const toSell = (dv.sold / Math.max(dv.days, 1)) * (OVER_WINDOW_DAYS - dv.days);
+        over = Math.min(dv.pairs, Math.max(0, Math.floor(s.units - toSell) - 1));
+        if (over > 0) overWhy = 'selling';
+      }
     }
-    if (step === 2) {
-      const firstSeen = first.get(s.code) || null;
-      const daysHere = firstSeen ? t - day(firstSeen) : null;   // null = before the log, i.e. old
-      if (daysHere === null || daysHere > NEW_DAYS) over = Math.max(0, s.units - keepFor(sold12.get(s.code) || 0, daysHere, OVER_COVER_DAYS));
-      if (over > 0) overWhy = 'cover';
-    }
-    return { code: s.code, groupid: s.groupid, units: s.units, step, idle_days: s.idle_days, last_sale: s.last_sale, overstocked: over > 0, over, over_why: overWhy };
+    return {
+      code: s.code, groupid: s.groupid, units: s.units, step, idle_days: s.idle_days, last_sale: s.last_sale,
+      overstocked: over > 0, over, over_why: overWhy,
+      delivered_on: dv ? dv.last_in : null, delivered: dv ? dv.pairs : null, delivered_days: dv ? dv.days : null,
+      sold_since: dv ? Math.max(dv.sold, 0) : null,
+    };
   });
 
-  return { today, skus };
+  // JUDGED PAIRS (header): what we hold now in the sizes being judged.
+  const overJudged = skus.reduce((n, x) => n + (x.delivered_days !== null ? x.units : 0), 0);
+  return { today, over_judged: overJudged, skus };
 }
 
 // THE OVERSTOCK TAG (header): the codes carrying the Overstocked label today.
@@ -165,4 +182,4 @@ async function overstockedCodes(ladder) {
   return new Set(skus.filter((s) => s.overstocked).map((s) => s.code));
 }
 
-module.exports = { STEPS, OVER_COVER_DAYS, ARRIVED_OVER_DAYS, ARRIVED_OVER_UNITS, readStockLadder, forgetStockLadder, overstockedCodes };
+module.exports = { STEPS, OVER_WINDOW_DAYS, OVER_JUDGE_DAYS, readStockLadder, forgetStockLadder, overstockedCodes };

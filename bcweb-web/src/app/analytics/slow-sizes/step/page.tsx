@@ -49,7 +49,7 @@ import { money } from '@/components/AmzCardFrame';
 import { getAllList, getAmzBuyBoxDeck, getLadderList, getStockLadder, type LadderListKey, type LadderListRow } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { useUrlParam } from '@/lib/useUrlParam';
-import { CARD_LISTS, CHIPS, CHOICE_STEPS, LIST_TEXT, inChip, isChip, isLadderList, stepChoiceHref, stepListHref, type LadderChip } from '@/lib/stockLadder';
+import { CARD_LISTS, CHIPS, CHOICE_STEPS, LIST_TEXT, inChip, isChip, isLadderList, overstockPct, stepChoiceHref, stepListHref, type LadderChip } from '@/lib/stockLadder';
 
 const n = (v: number) => v.toLocaleString('en-GB');
 // '12 Nov 2026' from YYYY-MM-DD (a calendar day, read as one — never through toISOString).
@@ -146,7 +146,7 @@ export default function LadderListPage() {
                     <th className="px-3 py-2">Brand</th>
                     <th className="px-3 py-2 text-right" title="Days since the last sale on any channel (or since it arrived, if it never sold)">Days without a sale</th>
                     <th className="px-3 py-2 text-right" title="Local + at Amazon, one number">In stock</th>
-                    {key === 'overstocked' && <th className="px-3 py-2 text-right" title="Pairs beyond 4 months' worth at its 12-month pace">Over</th>}
+                    {key === 'overstocked' && <th className="px-3 py-2 text-right" title="Pairs of its latest delivery that won't be gone 90 days after it came in">Over</th>}
                     <th className="px-3 py-2 text-right">Amazon price</th>
                     <th className="px-3 py-2">Review</th>
                   </tr>
@@ -197,10 +197,11 @@ const CHOICE_TEXT: Partial<Record<LadderListKey, { lead: string; shopAll: boolea
   // Unsold 180 (2026-11-15): a style is carded on the step of its FRESHEST size, so here "neither" also holds styles with an Unsold 90
   // size (carded there) — said plainly as a size that sold more recently.
   unsold180: { lead: 'with no sale for 181 days to 9 months', shopAll: false, neither: 'in styles with a size that sold more recently' },
-  // Overstocked (docs/overstock/PLAN.md decision 7): selling sizes holding too much — the Shopify door is the OVERSTOCK cards (a size
-  // price per overstocked size beside the style price); "neither" = styles not on the Shopify list (not live there, or no shop stock).
-  // Both doors open on ALL, ignoring Due (owner, 2026-11-26: "default to ignoring due"); shopAll here also sets the Amazon door.
-  overstocked: { lead: "selling, but holding more than 4 months' worth", shopAll: true, neither: 'not on the Shopify list' },
+  // Overstocked (docs/overstock/PLAN.md decisions 7, 9–12): sizes whose latest delivery won't be gone 90 days after it came in — the
+  // Shopify door is the OVERSTOCK cards (a size price per overstocked size beside the style price); "neither" = styles not on the
+  // Shopify list (not live there, or no shop stock). Both doors open on ALL, ignoring Due (owner, 2026-11-26: "default to ignoring
+  // due"; 2026-12-06 decision 11: "act on the percentage when we are in the mood for it"); shopAll here also sets the Amazon door.
+  overstocked: { lead: "with pairs that won't be gone 90 days after they came in", shopAll: true, neither: 'not on the Shopify list' },
 };
 // THE TALLY (owner, 2026-11-15: "fine as long as we see numbers on the screen that add up"): the step's SKUs split three ways, so the
 // line under the doors sums to the step's total — at Amazon (live at FBA, Birkenstock left out: the step list's rows) + Shopify only
@@ -214,10 +215,11 @@ function StepChoice({ step, amzRows, amzLoaded }: { step: LadderListKey; amzRows
   const shop = useApiQuery(['pricing-all-list', step], () => getAllList(step));
   if (!text) return null;
   const self = stepChoiceHref(step);
-  // The SKUs this choice is about: a step's box, or (Overstocked, a label on steps 1–2) the ladder's overstocked count.
+  // The SKUs this choice is about: a step's box, or (Overstocked, a label on any step) the ladder's overstocked count.
   const onStep = step === 'overstocked'
     ? (ladder.data ? { skus: ladder.data.overstocked.skus } : undefined)
     : ladder.data?.steps.find((s) => s.key === step);
+  const overPct = overstockPct(ladder.data?.overstocked);   // THE OVERSTOCK HEADLINE (lib/stockLadder) — the same % as Daily
   const shopDue = shop.data ? shop.data.rows.filter((r) => !r.parked).length : null;
   const amzDue = amzRows.filter((r) => r.when === 'due').length;
   const amzCardable = amzRows.length;   // Buy Box sizes are step-carded too (owner 2026-11-17)
@@ -236,7 +238,8 @@ function StepChoice({ step, amzRows, amzLoaded }: { step: LadderListKey; amzRows
       <div>
         <h1 className="text-xl font-semibold text-slate-900">{LIST_TEXT[step].name} <span className="text-sm font-normal text-slate-500">{LIST_TEXT[step].rule}</span></h1>
         <p className="mt-0.5 text-sm text-slate-600">
-          {onStep ? <>{fig(onStep.skus)} SKUs {text.lead}.</> : 'Loading…'}
+          {onStep ? <>{fig(onStep.skus)} SKUs {text.lead}{step === 'overstocked' && overPct !== null && ladder.data
+            ? <> — {fig(ladder.data.overstocked.over)} of {fig(ladder.data.overstocked.judged ?? 0)} pairs, {fig(overPct)}%</> : ''}.</> : 'Loading…'}
         </p>
       </div>
       <div className="flex flex-col gap-3 sm:flex-row">

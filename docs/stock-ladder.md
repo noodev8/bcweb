@@ -47,7 +47,12 @@ pricing, and pick a bucket and price it.
 
 ## Overstocked (a label, not a bucket)
 
-Agreed 2026-11-15. Sits on top of step 2 (Sold 90) — and since 2026-11-17 on step 1 too (below).
+**REDEFINED 2026-12-06 (owner) — the rule below is HISTORY.** Overstocked is now the pairs of a size's latest delivery that won't be
+gone 90 days after it came in, at the rate they're selling (no sale since = every pair), judged from day 30 to day 89, any brand,
+any step; headline = those pairs ÷ every pair of the deliveries being judged. Decisions and reasons: `docs/overstock/PLAN.md`
+decisions 9–12; the rule: `utils/stockLadder.js` header.
+
+The old rule (2026-11-15 to 2026-12-06): sat on top of step 2 (Sold 90) — and since 2026-11-17 on step 1 too (below).
 
 - **Ideal = 90 days' worth of stock; buffer = 1 more month. More than 4 months' worth = Overstocked.**
 - Worth = the SKU's average selling rate (12-month pace, so summer sellers aren't judged on a winter rate).

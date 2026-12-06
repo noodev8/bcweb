@@ -63,7 +63,7 @@ import { useApiQuery } from '@/lib/useApiQuery';
 import { useAdCost } from '@/lib/useAdCost';
 import { SKU_HEALTH } from '@/lib/features';
 import { getAmzImportLast, getAmzLoadedList, getBackupLast, getPricingDueCounts, getProcessOverview, getSalesReport, getShopifySellersList, getStockLadder } from '@/lib/api';
-import { stepChoiceHref } from '@/lib/stockLadder';
+import { overstockPct, stepChoiceHref } from '@/lib/stockLadder';
 import ModuleTile from '@/components/ModuleTile';
 import UpdateShopifyTile from '@/components/UpdateShopifyTile';
 import ProductSearchBox from '@/components/ProductSearchBox';
@@ -144,7 +144,9 @@ const GROUPS: Group[] = [
       { title: 'Missing Images', subtitle: 'Products with one image', description: 'Every Shopify product with a single image, Winners and in-stock first.', href: '/images-missing', icon: PhotoIcon },
       { title: 'Stock Position', subtitle: 'Are we selling what we buy?', description: 'Stock in and out, 90-day stock against a year ago, stock held against stock sold.', href: '/analytics/stock-position', icon: ScaleIcon },
       // Range (owner, 2026-11-30): its % left Daily, so the screen's door is here (Products & stock, not Admin) — on no other group.
-      { title: 'Range', subtitle: 'Stock ladder', description: 'Every SKU held on the five stock ladder steps — sold, new, stuck, overstocked.', href: '/analytics/slow-sizes', icon: PresentationChartLineIcon },
+      // DECOMMISSIONED (owner, 2026-12-06: "I no longer use Range … mark range as decommissioned for now") — the tile stays so its
+      // drills (Clearance, the step lists) are still reachable; NEW is being united on New stuff (one system, one screen).
+      { title: 'Range', subtitle: 'Decommissioned', description: 'Not in use — kept for now. Every SKU held on the five stock ladder steps.', href: '/analytics/slow-sizes', icon: PresentationChartLineIcon },
       // Deep sellers (2026-11-06) is NOT a tile: it opens from Range's green panel (owner), like Range's own lists — one door, no duplicates.
       // Slow movers LEFT THE MENU 2026-11-06 for the Daily Range card; that card left Daily 2026-11-30, so Range is the tile above.
       // eBay listings (2026-11-01) — read only for now: what's live on eBay, checked against our stock. Next to Slow movers: eBay is
@@ -285,10 +287,13 @@ function Daily() {
   // as Range's screen, so the two always agree. Up only when SKUs sell; new stock (step 1) pulls it down until it sells, the same
   // signal New stuff gives. (Was Slow movers' Sold part, lib/slowBands, 2026-11-06 — that also counted restocks not yet sold.)
   const ladder = useApiQuery('analytics-stock-ladder', () => getStockLadder());
-  // OVERSTOCK (owner, 2026-11-26): Range's Overstocked count as a % of every SKU held (the same ladder read), so it sits beside Range.
-  // This one is to keep LOW. Opens the Overstocked two-door page (Amazon | Shopify cards, both on All).
-  const over = ladder.data ? { skus: ladder.data.overstocked.skus, held: ladder.data.held.skus } : null;
-  const overPct = over ? `${over.held > 0 ? Math.round((over.skus / over.held) * 100) : 0}%` : null;
+  // OVERSTOCK (owner, 2026-11-26; the figure redefined 2026-12-06, docs/overstock/PLAN.md decision 12): THE OVERSTOCK HEADLINE — the
+  // pairs that won't be gone 90 days after their delivery, as a % of the pairs we hold now in the sizes being judged (lib/stockLadder →
+  // overstockPct, the same % Range shows). This one is to keep LOW. Opens the Overstocked two-door page (Amazon | Shopify cards, both
+  // on All — the owner works them "when we are in the mood", on the %, not on review dates).
+  const overOf = ladder.data?.overstocked;
+  const overN = overstockPct(overOf);
+  const overPct = overN !== null ? `${overN}%` : null;
   // Today's headline from the Sales screen's own route (all channels). limit 1: only the summary is read, not the lines.
   const sales = useApiQuery('dashboard-sales-today', () => getSalesReport({ window: 'today', limit: 1 }));
   const today = sales.data?.summary ?? null;
@@ -366,7 +371,7 @@ function Daily() {
           <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
             <CountLink href="/analytics/new-additions" label="New stuff" n={soldPct} unit={newSkus ? `${newSkus.sold} of ${newSkus.total} new` : 'new SKUs'} />
             <CountLink href={stepChoiceHref('overstocked')} label="Overstock" n={overPct}
-              unit={over ? `${over.skus.toLocaleString('en-GB')} of ${over.held.toLocaleString('en-GB')} held` : 'held'} />
+              unit={overOf && overOf.judged !== undefined ? `${overOf.over.toLocaleString('en-GB')} of ${overOf.judged.toLocaleString('en-GB')} pairs` : 'pairs'} />
           </div>
         </div>
 

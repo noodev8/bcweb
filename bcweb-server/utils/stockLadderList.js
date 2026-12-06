@@ -7,7 +7,7 @@ Purpose: Range's step boxes (and the Overstocked tag) each open a list; four of 
          screen), and that route asks this util which sizes belong and in what order. Steps themselves: utils/stockLadder.js.
 
 WHO IS ON A LIST (owner, 2026-11-15: "leave Birkenstock and Shopify out of these decisions for now"):
-         a SKU on the step (Overstocked = step 1 or 2 SKUs carrying the label; Sold 90 = ALL of step 2, labelled or not)
+         a SKU on the step (Overstocked = SKUs carrying the label, any step; Sold 90 = ALL of step 2, labelled or not)
          AND live at Amazon (amzfeed.amzlive > 0) AND not Birkenstock (brand ILIKE 'birk%', as eBay and AMZ loaded).
          `step_skus` = every SKU on the step, any channel — the screen says how many of them the list shows.
 
@@ -28,7 +28,7 @@ READ ONLY.
 =======================================================================================================================================
 Exports:
   LIST_KEYS, CARD_KEYS, WHEN_KEYS
-  stepMembers(key) -> { today, step_skus, members: Map(code -> { idle_days, over, over_why, units, order }) }   (null for an unknown key)
+  stepMembers(key) -> { today, step_skus, members: Map(code -> { idle_days, over, over_why, in_days, units, order }) }   (null for an unknown key)
   whenOf(due, dueBy, nextReview, today) -> 'due' | 'week' | 'later' | 'buybox'
 =======================================================================================================================================
 */
@@ -73,7 +73,7 @@ async function stepMembers(key, read) {
   rows.sort((a, b) => (weight.get(b.groupid) - weight.get(a.groupid)) || a.groupid.localeCompare(b.groupid)
     || (sizeKey(a.code) - sizeKey(b.code)) || a.code.localeCompare(b.code));
 
-  const members = new Map(rows.map((s, i) => [s.code, { idle_days: s.idle_days, over: s.over, over_why: s.over_why, units: s.units, order: i }]));
+  const members = new Map(rows.map((s, i) => [s.code, { idle_days: s.idle_days, over: s.over, over_why: s.over_why, in_days: s.delivered_days, units: s.units, order: i }]));
   return { today, step_skus: onStep.length, members };
 }
 

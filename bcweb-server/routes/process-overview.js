@@ -7,7 +7,7 @@ Purpose: The NEW SKUS and the prospects total, for the dashboard's Daily (New st
          New Additions (the list behind that %). Built 2026-10-25 for the Today screen (/process), removed 2026-10-26 — the route kept
          its name.
            - prospects: one plain total of lines on the Prospects list (the Archive left out).
-           - rows: every SKU FIRST booked in on Goods In in the last 90 days, with its net sales per channel since that first arrival
+           - rows: every SKU that came in at 0 stock in the last 90 days (utils/newSince.js — first delivery or restock after selling out), with its net sales per channel since then
              (AMZ, SHP, CM3, EBY), its stock and both channels' PRICE DUE. Rules: utils/processMap.js → NEW_SKUS_SQL — read its header.
            - newSkus: Daily's figure, counted HERE from those rows (sold = net units over every channel > 0, OR in a Pending Amazon
              order — owner, 2026-11-19), so the tile and the screen count the same list (owner, 2026-11-05).

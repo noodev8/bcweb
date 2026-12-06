@@ -6,13 +6,13 @@ Page: /analytics/slow-sizes  (RANGE on screen — the route and the code keep "s
 Purpose: THE STOCK LADDER (owner, 2026-11-15 — "adapt Range" rather than build a second screen; design docs/stock-ladder.md, the chart
          is the PDF in the owner's Downloads). Every SKU we hold on exactly ONE of five steps, left to right like the chart:
            STEP 1 Arrived · STEP 2 Sold 90 · STEP 3 Unsold 90 · STEP 4 Unsold 180 · STEP 5 Clearance
-         and OVERSTOCKED hanging under step 2 — a LABEL, not a step: its SKUs are inside step 2's count (and step 1's, for a size unsold 30+
-         days holding 3+ pairs, owner 2026-11-17), so the five still add up to
-         the total. Rules: bcweb-server/utils/stockLadder.js (THE copy) — this page only draws GET /analytics-stock-ladder.
+         and OVERSTOCKED hanging under step 2 — a LABEL, not a step: its SKUs are inside the steps' counts (any step since the 2026-12-06
+         rule — the pairs of a delivery that won't be gone 90 days after it came in), so the five still add up to the total. Rules: bcweb-server/utils/stockLadder.js (THE copy) — this page only draws GET /analytics-stock-ladder.
 
 THE LAYOUT, top to bottom: the total (SKUs held, units under it), then the five step boxes with arrows between them (each: STEP n, its
          name, its rule in a few words, its % of every SKU held as the big number, then SKUs · units), Overstocked under step 2 with
-         its SKUs and the pairs over 4 months' worth (the number to sell off). NEW STUFF hangs under step 1 the same way (owner,
+         THE OVERSTOCK HEADLINE % (lib/stockLadder → overstockPct, the same as Daily's), its SKUs and the pairs over (the number to
+         sell off). NEW STUFF hangs under step 1 the same way (owner,
          2026-11-15): Daily's New stuff % (of SKUs first booked in within 90 days, the % sold since) — a success rate beside a
          share of the range, kept apart so the steps' own % still add up to 100%.
 
@@ -41,7 +41,7 @@ import { useSearchParams } from 'next/navigation';
 import AppShell from '@/components/AppShell';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { getProcessOverview, getStockLadder } from '@/lib/api';
-import { CHOICE_STEPS, LIST_TEXT, stepBoxHref } from '@/lib/stockLadder';
+import { CHOICE_STEPS, LIST_TEXT, overstockPct, stepBoxHref } from '@/lib/stockLadder';
 
 const n = (v: number) => v.toLocaleString('en-GB');
 
@@ -81,6 +81,8 @@ function StockLadderFront() {
 
   return (
     <AppShell backHref={from ?? '/dashboard'} backLabel={back ?? 'Dashboard'}>
+      {/* DECOMMISSIONED (owner, 2026-12-06) — a plain line, the screen still works; NEW is being united on New stuff. */}
+      <p className="mb-4 text-sm text-slate-500">Range is decommissioned — not in use, kept for now. New items are on New stuff.</p>
       {q.error && <div className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{q.error.message}</div>}
       {!d && !q.error && <p className="text-sm text-slate-400">Loading…</p>}
       {d && (
@@ -139,13 +141,13 @@ function StockLadderFront() {
                         </Link>
                       </>
                     )}
-                    {/* OVERSTOCKED — hangs off step 2 like the chart's tag: a label on step 2, not a sixth step. */}
+                    {/* OVERSTOCKED — hangs off step 2 like the chart's tag: a label, not a sixth step (its SKUs sit on any step). */}
                     {sweet && (
                       <>
                         <div className="h-3 w-0.5 bg-amber-400" aria-hidden />
                         <Link href={stepBoxHref('overstocked')} title="Price the Overstocked sizes — Amazon or Shopify"
                           className="rounded-full border-2 border-amber-400 bg-amber-400 px-4 py-1.5 text-center text-slate-900 transition hover:border-amber-500 hover:bg-amber-500">
-                          <div className="text-sm font-semibold">Overstocked</div>
+                          <div className="text-sm font-semibold">Overstocked{overstockPct(d.overstocked) !== null ? ` ${overstockPct(d.overstocked)}%` : ''}</div>
                           <div className="text-xs tabular-nums">
                             <span className="font-semibold">{n(d.overstocked.skus)}</span> SKU{d.overstocked.skus === 1 ? '' : 's'}
                             <span className="mx-1">·</span>

@@ -48,5 +48,5 @@
 <line x1="24" y1="392" x2="736" y2="392" stroke="#e2e0d8"/>
 <rect x="24" y="404" width="92" height="22" rx="11" fill="#fdf1d2" stroke="#e8a800" stroke-width="1.5"/>
 <text x="70" y="419" text-anchor="middle" font-size="11.5" font-weight="600" fill="#1a1a1a">Overstocked</text>
-<text x="132" y="419" font-size="11.5" fill="#1a1a1a">A label, not a step. Only on step 2: more than 4 months' stock at its selling rate.</text>
+<text x="132" y="419" font-size="11.5" fill="#1a1a1a">A label, not a step: a delivery that won't be gone 90 days after it came in.</text>
 </svg>

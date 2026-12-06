@@ -48,9 +48,9 @@ Request: GET /pricing-all-list[?parked=include][&limit=N][&cards=1][&step=<ladde
            `benchmark_day`, the last Google read. Same rows, same order, so the cards walk exactly what the list shows.
 
   step=overstocked   THE OVERSTOCK CARDS (owner, 2026-11-15, docs/overstock/PLAN.md): the styles holding an OVERSTOCKED size (the
-           ladder's label on steps 1–2 — any other size may be selling, that's the point: the overstocked ones get a SIZE price, never the
+           ladder's label, any step — any other size may be selling, that's the point: the overstocked ones get a SIZE price, never the
            style). step_skus = the overstocked codes; each row also carries `over_sizes` (utils/overstockCards.js — held, at Amazon,
-           pairs over, sold 90d per overstocked size, size order).
+           pairs over, days since its delivery, sold since per overstocked size, size order).
   cards=1 also marks, on each size with a size price in force, `own_kind` (clearance | overstock), and on EVERY size `overstocked`
            (the Stock ladder's label today, utils/stockLadder.js → overstockedCodes) — THE OVERSTOCK TAG on the card (owner,
            2026-11-30, docs/overstock/PLAN.md decision 8: it replaced decision 6's "no longer overstocked" reminder).
@@ -92,7 +92,7 @@ router.get('/', async (req, res) => {
     const withCards = req.query.cards === '1';
     const styles = parseStyleList(req.query.g);   // THESE STYLES (header), [] = all
     // STEP (header): the styles with a SKU on that ladder step, or null = no narrowing.
-    // 'overstocked' is the ladder's LABEL on steps 1–2, not a step: its own membership (header); stepOf only feeds the stuck-step test.
+    // 'overstocked' is the ladder's LABEL (any step), not a step: its own membership (header); stepOf only feeds the stuck-step test.
     const overMode = req.query.step === 'overstocked';
     const stepKey = overMode ? 'overstocked' : STEPS.some((s) => s.key === req.query.step) ? req.query.step : null;
     const stepOf = overMode ? 2 : stepKey ? STEPS.find((s) => s.key === stepKey).step : null;
