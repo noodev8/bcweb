@@ -103,5 +103,5 @@ Start the API first. Seed/reset a user: `node scripts/seed-user.js <username> <p
 - **Skills** live in `.claude/skills/<name>/SKILL.md`; the catalogue and house rules are `.claude/skills/README.md` — add each new skill there.
 - The API points at the **LIVE production DB.** Reads are safe; when testing writes, wrap in `BEGIN … ROLLBACK` unless the owner OKs a live apply-and-restore.
 - Single `.gitignore` at repo root.
-- Removed on purpose — don't bring back without the owner: the Pricing Slider, the Winners screen, Today (`/process`), Fast sellers, the match-Amazon autopilot, the HARVEST status, the status trend, Portfolio's Segment / Campaign tabs, the Fierce / Climb Buy Box moods (Chilled only).
+- Removed on purpose — don't bring back without the owner: the Pricing Slider, the Winners screen, Today (`/process`), Fast sellers, the match-Amazon autopilot, the HARVEST status, the status trend, Portfolio's Segment / Campaign tabs, the Fierce / Climb Buy Box moods (Chilled only), Overstock (retired 2026-12-06 — every overstocked size already had the Buy Box or a review date; code kept behind `lib/features.ts → OVERSTOCK_UI`; **owner wants the code removed if it hasn't come back by 2027-03-06 — remind him**).
 - Don't invent pricing logic — the notes above and the code are the source of truth.

@@ -42,6 +42,7 @@ import ListTitle from '@/components/ListTitle';
 import StyleThumb from '@/components/StyleThumb';
 import { getOverstockList, type OverstockRow } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
+import { OVERSTOCK_UI } from '@/lib/features';
 
 const LABEL = 'Overstock';
 const NO_ROWS: OverstockRow[] = [];
@@ -173,6 +174,10 @@ function OverstockInner() {
         <>
           <ListTitle tone="over" title={LABEL}
             rule="Pairs we bought too many of — from a delivery 30 to 89 days old that won't be gone 90 days after it came in." />
+          {/* RETIRED 2026-12-06 (lib/features.ts → OVERSTOCK_UI): nothing links here; the page still works from its URL. */}
+          {!OVERSTOCK_UI && (
+            <p className="mb-3 text-sm text-slate-500">Overstock is retired — not in use, kept for now. Sizes are priced by the Buy Box and their review dates.</p>
+          )}
 
           {/* THE SUMMARY — Daily's figure, from the same rule. */}
           <dl className="mb-4 flex flex-wrap divide-x divide-slate-200 rounded-lg border border-slate-200 bg-white text-sm">

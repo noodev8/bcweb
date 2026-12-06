@@ -64,6 +64,7 @@ import { useAdCost } from '@/lib/useAdCost';
 import { SKU_HEALTH } from '@/lib/features';
 import { getAmzImportLast, getAmzLoadedList, getBackupLast, getPricingDueCounts, getProcessOverview, getSalesReport, getShopifySellersList, getStockLadder } from '@/lib/api';
 import { overstockPct } from '@/lib/stockLadder';
+import { OVERSTOCK_UI } from '@/lib/features';
 import ModuleTile from '@/components/ModuleTile';
 import UpdateShopifyTile from '@/components/UpdateShopifyTile';
 import ProductSearchBox from '@/components/ProductSearchBox';
@@ -367,11 +368,12 @@ function Daily() {
             a new SKU moves it into the Range's sold part, so pushing the first lifts the second. */}
         <div className={jobCell + ' lg:col-span-3'}>
           {/* Range's % taken off Daily (owner, 2026-11-30): New stuff and Overstock only; Range opens from the Admin group. */}
-          <TileHead icon={SparklesIcon} title="Selling" sub="New stuff high, Overstock low" />
-          <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
+          {/* OVERSTOCK RETIRED 2026-12-06 (lib/features.ts → OVERSTOCK_UI): New stuff only. */}
+          <TileHead icon={SparklesIcon} title="Selling" sub={OVERSTOCK_UI ? 'New stuff high, Overstock low' : 'New stuff high'} />
+          <div className={'mt-auto grid gap-2 pt-4 ' + (OVERSTOCK_UI ? 'grid-cols-2' : 'grid-cols-1')}>
             <CountLink href="/analytics/new-additions" label="New stuff" n={soldPct} unit={newSkus ? `${newSkus.sold} of ${newSkus.total} new` : 'new SKUs'} />
-            <CountLink href="/analytics/overstock" label="Overstock" n={overPct}
-              unit={overOf && overOf.judged !== undefined ? `${overOf.over.toLocaleString('en-GB')} of ${overOf.judged.toLocaleString('en-GB')} pairs` : 'pairs'} />
+            {OVERSTOCK_UI && <CountLink href="/analytics/overstock" label="Overstock" n={overPct}
+              unit={overOf && overOf.judged !== undefined ? `${overOf.over.toLocaleString('en-GB')} of ${overOf.judged.toLocaleString('en-GB')} pairs` : 'pairs'} />}
           </div>
         </div>
 

@@ -42,6 +42,7 @@ import AppShell from '@/components/AppShell';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { getProcessOverview, getStockLadder } from '@/lib/api';
 import { CHOICE_STEPS, LIST_TEXT, overstockPct, stepBoxHref } from '@/lib/stockLadder';
+import { OVERSTOCK_UI } from '@/lib/features';
 
 const n = (v: number) => v.toLocaleString('en-GB');
 
@@ -141,8 +142,9 @@ function StockLadderFront() {
                         </Link>
                       </>
                     )}
-                    {/* OVERSTOCKED — hangs off step 2 like the chart's tag: a label, not a sixth step (its SKUs sit on any step). */}
-                    {sweet && (
+                    {/* OVERSTOCKED — hangs off step 2 like the chart's tag: a label, not a sixth step (its SKUs sit on any step).
+                        RETIRED 2026-12-06 (lib/features.ts → OVERSTOCK_UI). */}
+                    {sweet && OVERSTOCK_UI && (
                       <>
                         <div className="h-3 w-0.5 bg-amber-400" aria-hidden />
                         <Link href={stepBoxHref('overstocked')} title="Price the Overstocked sizes — Amazon or Shopify"

@@ -37,3 +37,21 @@ export const STOCK_SALES_FLOW = false;
  * tile back. (Its dashboard strip was removed the same day; the old sku_health_snapshot table is unused.)
  */
 export const SKU_HEALTH = false;
+
+/*
+ * OVERSTOCK — RETIRED 2026-12-06 (owner: "Do we even need overstock at all then? One less thing to think about" … "I was wrong on 15
+ * november. retire it, keep the code for now but hopefully we can remember to remove it if doesnt come back").
+ *
+ * Why: every overstocked size already had a pricing routine — the Amazon Buy Box (selling at FBA), Amazon review dates, or Shopify
+ * review dates (that day 15 sizes: 7 / 7 / 1) — so Overstock was a second door to the same sizes with a reason that could mislead
+ * (Ives White 06: 5 top-up pairs "over" behind 49 older pairs — a cut moves all 54, and the tag could only end at day 90). Re-buying
+ * is already sales-led on the order screens. Pricing now has ONE route per size: New Additions while new, then the Buy Box / review
+ * dates.
+ *
+ * With this false: Daily has no Overstock figure, Range has no Overstocked pill, and the overstock tag (components/OverstockTag) shows
+ * nowhere. Kept and still working: /analytics/overstock (GET /overstock-list), the two-door page, the Shopify / Amazon overstock cards,
+ * the server rule (utils/stockLadder.js — still computed; the ladder lists use it) and every Shopify overstock size price already set
+ * (they stay in force and show on the Shopify cards' size line like any size price).
+ * REMOVE THE CODE if Overstock hasn't come back by 2027-03-06 (owner asked to be reminded — CLAUDE.md "Removed on purpose").
+ */
+export const OVERSTOCK_UI = false;

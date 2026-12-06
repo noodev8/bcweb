@@ -8,8 +8,11 @@ Purpose: "I just want to see an overstock tag so I know my mindset for pricing. 
 
 const WHY = 'Overstocked today (Stock ladder): pairs of its latest delivery won’t be gone 90 days after it came in (or none sold since). A low price may be a deliberate markdown.';
 
+import { OVERSTOCK_UI } from '@/lib/features';
+
 // compact = the 10px size of the tags in a dense table cell (Amazon Order's SKU column: No AMZ, Can't get, the rank).
 export default function OverstockTag({ className = '', compact = false }: { className?: string; compact?: boolean }) {
+  if (!OVERSTOCK_UI) return null;   // OVERSTOCK RETIRED 2026-12-06 (lib/features.ts) — the tag shows nowhere
   return (
     <span title={WHY}
       className={'inline-block rounded border border-amber-400 font-sans font-medium text-amber-800 '

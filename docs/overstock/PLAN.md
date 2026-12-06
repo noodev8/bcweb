@@ -185,6 +185,15 @@ price (`utils/sizePrice.js`).
     Now the latest delivery's own pairs. That day 33 → 32 over (X9165-35-39: 2 in at 0 on 22 Sep, 2 topped up 16 Oct — was 4 bought /
     3 over, now 2 / 2); five Lunar Ives sizes' Bought corrected, their Over unchanged.
 
+16. **OVERSTOCK RETIRED (owner, 2026-12-06).** Working Ives White 06 through (5 top-up pairs "over" behind 49 older pairs — a cut
+    moves all 54, and the tag can only end at day 90, never "back on track"), the owner asked "Do we even need overstock at all
+    then? One less thing to think about." That day every one of the 15 overstocked sizes already had a pricing routine: the Amazon
+    Buy Box (7), Amazon review dates (7), Shopify review dates (1). Re-buying is already sales-led on the order screens. Owner: "I was
+    wrong on 15 november. retire it, keep the code for now but hopefully we can remember to remove it if doesnt come back."
+    Done: `bcweb-web/src/lib/features.ts → OVERSTOCK_UI = false` — no Daily figure, no Range pill, no overstock tag anywhere. Kept:
+    /analytics/overstock, the overstock cards, the server rule. The 11 Shopify overstock size prices in force that day stay (nothing
+    ends by itself — decision 6). **Remove the code if it hasn't come back by 2027-03-06.**
+
 ## The build, in order (built 2026-11-15 — migration `20261115b_size_price_kind.sql` to apply before the server deploy)
 
 1. **Size price kind** — `shopify_size_price.kind` ('clearance' | 'overstock', existing rows 'clearance'; the log too). `utils/sizePrice.js`
