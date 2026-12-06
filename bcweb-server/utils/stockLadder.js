@@ -128,10 +128,14 @@ async function computeStockLadder() {
   const [sales, delivQ, unsoldNew] = await Promise.all([
     netSaleDates(codes),
     // OVERSTOCKED (header): every size whose latest delivery in the window is being judged (sold out since = not held, so no row below).
+    // pairs = THE LATEST DELIVERY's own pairs only (decision 10: "each delivery counts only its own pairs"). Until 2026-12-06 this
+    // summed every delivery in the 90 days, so a top-up on an earlier delivery in the window was judged with that delivery's pairs too
+    // (X9165-35-39: 2 in 22 Sep at 0, 2 topped up 16 Oct — showed 4 bought / 3 over, should be 2 / 2).
     query(`WITH d AS (
-             SELECT code, MAX(arrival_date) AS last_in, SUM(GREATEST(quantity_added, 1))::int AS pairs
+             SELECT code, MAX(arrival_date) AS last_in
                FROM incoming_stock WHERE arrival_date > $1::date - $2::int AND code IS NOT NULL GROUP BY code)
-           SELECT d.code, to_char(d.last_in, 'YYYY-MM-DD') AS last_in, ($1::date - d.last_in)::int AS days, d.pairs,
+           SELECT d.code, to_char(d.last_in, 'YYYY-MM-DD') AS last_in, ($1::date - d.last_in)::int AS days,
+                  (SELECT SUM(GREATEST(i.quantity_added, 1)) FROM incoming_stock i WHERE i.code = d.code AND i.arrival_date = d.last_in)::int AS pairs,
                   (SELECT COALESCE(SUM(s.qty), 0) FROM sales s WHERE s.code = d.code AND s.solddate >= d.last_in)::int AS sold
              FROM d WHERE $1::date - d.last_in >= $3::int`, [today, OVER_WINDOW_DAYS, OVER_JUDGE_DAYS]),
     readUnsoldNew(query, today),   // NOT NEW (header): New stuff's sizes are never Overstocked

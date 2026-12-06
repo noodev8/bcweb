@@ -174,6 +174,17 @@ price (`utils/sizePrice.js`).
     That day: **23%** — 38 of 166 pairs, 17 sizes (8 top-ups not sold since / 18 pairs; 9 selling too slowly / 20 pairs, all Lunar
     Ives; 7 of the 17 are new sizes that have sold). Was 50% (131 of 260) before NEW was taken out.
 
+15. **Overstock is a LIST first, prices second (owner, 2026-12-06).** The two-door page (Amazon price cards | Shopify price cards,
+    "0 due", a tally) confused him: "What is my intention in pressing overstock? To be aware of what I have bought too much of and
+    possibly reprice downwards." Daily's Overstock now opens `/analytics/overstock` (GET /overstock-list): one row per overstocked
+    size, ANY brand — Came in · Bought · Sold since · Holding · **Over** · Why (No sale since | Selling too slowly) · Shopify ·
+    Amazon; most pairs over first; search + click a picture to narrow to the style, as New Additions. Click a price to price it: the
+    overstock cards (Shopify per style with size boxes / Amazon per size) when it's on them, else the price screen. No "due", no
+    channel doors. The judging window stays at 90 days (owner, same day: "yes keep it at 90" — not 120).
+    FIX the same day: `pairs` (Bought) was every delivery in the 90 days, not the latest one being judged — against decision 10.
+    Now the latest delivery's own pairs. That day 33 → 32 over (X9165-35-39: 2 in at 0 on 22 Sep, 2 topped up 16 Oct — was 4 bought /
+    3 over, now 2 / 2); five Lunar Ives sizes' Bought corrected, their Over unchanged.
+
 ## The build, in order (built 2026-11-15 — migration `20261115b_size_price_kind.sql` to apply before the server deploy)
 
 1. **Size price kind** — `shopify_size_price.kind` ('clearance' | 'overstock', existing rows 'clearance'; the log too). `utils/sizePrice.js`

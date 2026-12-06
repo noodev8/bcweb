@@ -17,13 +17,14 @@ THE COLOURS = Range's cards (app/analytics/slow-sizes/page.tsx → PART_TONE; ke
 =======================================================================================================================================
 */
 
-export type ListTone = 'new' | 'mid' | 'cl' | 'deep';
+export type ListTone = 'new' | 'mid' | 'cl' | 'deep' | 'over';
 
 const TONE: Record<ListTone, string> = {
   new: 'bg-slate-500',     // Range: Not sold yet · first 90 days
   mid: 'bg-orange-500',    // Range: No sale 91 days – 9 months
   cl: 'bg-red-600',        // Range: No sale 9 months+
   deep: 'bg-violet-600',   // Deep sellers (its own)
+  over: 'bg-amber-500',    // Overstock — the amber of the overstock tag on the cards (components/OverstockTag)
 };
 
 export default function ListTitle({ tone, title, rule }: { tone: ListTone; title: string; rule: string }) {

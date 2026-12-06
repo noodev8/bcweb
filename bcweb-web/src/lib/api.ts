@@ -1942,6 +1942,27 @@ export interface StockLadder {
   // their delivery). THE HEADLINE = over ÷ judged (docs/overstock/PLAN.md decisions 12–13). judged is absent from an old server.
   overstocked: { skus: number; units: number; over: number; judged?: number };
 }
+// ---- THE OVERSTOCK LIST (GET /overstock-list, server routes/overstock-list.js) — every Overstocked SKU, any brand, with its figures and
+// both prices; the Overstock screen (/analytics/overstock, owner 2026-12-06: the over-buy first, prices second). Rules: utils/stockLadder.js.
+export interface OverstockRow {
+  code: string; groupid: string; size: string; title: string | null; brand: string | null; imagename: string | null;
+  in_on: string | null; in_days: number | null;   // its latest Goods In delivery (YYYY-MM-DD) and days since
+  bought: number | null;                          // pairs in that delivery
+  sold_since: number | null;                      // net units sold since it, any channel
+  held: number; held_here: number; held_amz: number;   // every pair we own now = here + everything Amazon holds
+  over: number;                                   // that delivery's pairs that won't be gone by day 90
+  why: 'unsold' | 'selling' | null;               // no sale since the delivery | selling too slowly
+  shp_live: boolean; shp_price: number | null;    // the STYLE's Shopify price
+  shp_card: boolean;                              // on the Shopify overstock cards
+  on_amz: boolean; amz_price: number | null;      // this size's current Amazon price
+  amz_card: boolean;                              // on the Amazon overstock cards (live at FBA, not Birkenstock)
+}
+export interface OverstockList { today: string; over: number; judged: number; rows: OverstockRow[] }
+export function getOverstockList() {
+  return request<OverstockList>({ url: '/overstock-list', method: 'GET' }, (b) => ({
+    today: b.today, over: Number(b.over) || 0, judged: Number(b.judged) || 0, rows: b.rows || [],
+  }));
+}
 export function getStockLadder() {
   return request<StockLadder>({ url: '/analytics-stock-ladder', method: 'GET' }, (b) => ({
     today: b.today, held: b.held, steps: b.steps || [], overstocked: b.overstocked,

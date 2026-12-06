@@ -63,7 +63,7 @@ import { useApiQuery } from '@/lib/useApiQuery';
 import { useAdCost } from '@/lib/useAdCost';
 import { SKU_HEALTH } from '@/lib/features';
 import { getAmzImportLast, getAmzLoadedList, getBackupLast, getPricingDueCounts, getProcessOverview, getSalesReport, getShopifySellersList, getStockLadder } from '@/lib/api';
-import { overstockPct, stepChoiceHref } from '@/lib/stockLadder';
+import { overstockPct } from '@/lib/stockLadder';
 import ModuleTile from '@/components/ModuleTile';
 import UpdateShopifyTile from '@/components/UpdateShopifyTile';
 import ProductSearchBox from '@/components/ProductSearchBox';
@@ -289,8 +289,8 @@ function Daily() {
   const ladder = useApiQuery('analytics-stock-ladder', () => getStockLadder());
   // OVERSTOCK (owner, 2026-11-26; the figure redefined 2026-12-06, docs/overstock/PLAN.md decision 12): THE OVERSTOCK HEADLINE — the
   // pairs that won't be gone 90 days after their delivery, as a % of the pairs we hold now in the sizes being judged (lib/stockLadder →
-  // overstockPct, the same % Range shows). This one is to keep LOW. Opens the Overstocked two-door page (Amazon | Shopify cards, both
-  // on All — the owner works them "when we are in the mood", on the %, not on review dates).
+  // overstockPct, the same % Range shows). This one is to keep LOW. Opens the OVERSTOCK LIST (/analytics/overstock — owner, 2026-12-06:
+  // the over-buy first, a price click second; was the two-door page Amazon | Shopify cards, which confused him).
   const overOf = ladder.data?.overstocked;
   const overN = overstockPct(overOf);
   const overPct = overN !== null ? `${overN}%` : null;
@@ -370,7 +370,7 @@ function Daily() {
           <TileHead icon={SparklesIcon} title="Selling" sub="New stuff high, Overstock low" />
           <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
             <CountLink href="/analytics/new-additions" label="New stuff" n={soldPct} unit={newSkus ? `${newSkus.sold} of ${newSkus.total} new` : 'new SKUs'} />
-            <CountLink href={stepChoiceHref('overstocked')} label="Overstock" n={overPct}
+            <CountLink href="/analytics/overstock" label="Overstock" n={overPct}
               unit={overOf && overOf.judged !== undefined ? `${overOf.over.toLocaleString('en-GB')} of ${overOf.judged.toLocaleString('en-GB')} pairs` : 'pairs'} />
           </div>
         </div>
