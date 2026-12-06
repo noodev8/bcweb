@@ -872,7 +872,7 @@ export interface AmzDeckCard {
   imagename: string | null; read_at: string;
   overstocked?: boolean;               // /amz-buybox-deck: the Stock ladder's Overstocked label today — THE OVERSTOCK TAG
   live: number; total: number; sold30: number; weeks_left: number | null;
-  landed_ago: number | null;           // New only: days since the size first landed at Amazon
+  landed_ago: number | null;           // New only: days since the size came in at 0 stock (the one NEW, utils/newSince.js)
   on_order: number; at_home: number;   // placed with the supplier, not arrived · sellable local stock — shown, never in the suggestion
   next_review: string | null;           // the Amazon review date, YYYY-MM-DD — a later one than a Set / Leave's 4 weeks is kept
   // The last real price move (holds skipped) and net Amazon pairs sold since that day; null = never changed.

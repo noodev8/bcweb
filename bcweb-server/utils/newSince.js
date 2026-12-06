@@ -33,7 +33,8 @@ UNSOLD NEW belongs to NEW, never to Overstock (owner, 2026-12-06: "Overstock is 
 Exports:
 NEW_DAYS (90), NEW_CHANNELS
 isSoldSinceNew(net, pending) -> boolean                         THE sold rule (above) — utils/processMap.js → isNewSold calls it
-readUnsoldNew(query, today 'YYYY-MM-DD') -> Set of codes        new and not sold yet
+readUnsoldNew(query, today 'YYYY-MM-DD') -> Map code -> days since it came in at 0   new and not sold yet (a Map, so .has() reads
+                                                                as the set it was; the Buy Box New cards show the days)
 NEW_SINCE_CTES(daysParam, todayExpr) -> SQL text of CTEs (append after a WITH … , list) ending in
          new_since(code, first_in date, bought int)   -- first_in = the NEW SINCE day; bought = pairs booked in from that day on
          daysParam = the placeholder for NEW_DAYS (e.g. '$1'); todayExpr = an SQL date for today (London).
@@ -82,12 +83,12 @@ function NEW_SINCE_CTES(daysParam, todayExpr) {
 async function readUnsoldNew(query, today) {
   const r = await query(`
     WITH ${NEW_SINCE_CTES('$1', '$2::date')}
-    SELECT n.code,
+    SELECT n.code, ($2::date - n.first_in)::int AS days,
            (SELECT COALESCE(SUM(s.qty), 0) FROM sales s
              WHERE s.code = n.code AND s.solddate >= n.first_in AND s.channel = ANY($3::text[])) AS net,
            (SELECT COALESCE(SUM(p.qty), 0) FROM amz_pending_order p WHERE p.code = n.code) AS pending
       FROM new_since n`, [NEW_DAYS, today, NEW_CHANNELS]);
-  return new Set(r.rows.filter((x) => !isSoldSinceNew(x.net, x.pending)).map((x) => x.code));
+  return new Map(r.rows.filter((x) => !isSoldSinceNew(x.net, x.pending)).map((x) => [x.code, Number(x.days)]));
 }
 
 module.exports = { NEW_DAYS, NEW_CHANNELS, isSoldSinceNew, readUnsoldNew, NEW_SINCE_CTES };

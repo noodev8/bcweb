@@ -10,7 +10,7 @@ Purpose: Every Amazon size IN STOCK AT AMAZON gets ONE answer (New · Raise · C
          changes will be on laptop"); big buttons so it also works on a phone — deliberately not a swipe app.
          Server routes/amz-buybox-deck.js, THE rules utils/amzBuyBoxDeck.js (which sizes, the suggestion, the order — read its header).
 
-TABS: New (landed in the last 30 days, no Amazon sale yet — "get the first sale": a penny under the lead, floor break-even; never mixed
+TABS: New (the one NEW — came in at 0 stock in the last 90 days, no sale since; the same sizes as New Additions — "get the first sale": a penny under the lead, floor break-even; never mixed
          with the other cards, shown by style in size order) · Raise · Cut. Opens on New when it has cards.
 
 ONE WAY OF PRICING: the Fierce / Climb moods were dropped (owner, 2026-11-21: "We only use chilled") — a ?mood= on an old link is
@@ -61,7 +61,7 @@ import { useAuth } from '@/contexts/AuthContext';
 
 // `dot` / `tag` = the answer's colour (LAYOUT, header) — the tab dot and the solid reason tag.
 const DECKS: { key: AmzDeckKind; label: string; verb: string; tagText: string; rule: string; dot: string; tag: string }[] = [
-  { key: 'new', label: 'New', verb: 'New', tagText: 'New · cut', rule: 'Landed at Amazon in the last 30 days, no Amazon sale yet — a penny under the lead (1% under a self-poster) to get the first sale (up to it when a dearer seller is shown, never over the RRP), never below break-even', dot: 'bg-violet-500', tag: 'bg-violet-600' },
+  { key: 'new', label: 'New', verb: 'New', tagText: 'New · cut', rule: 'Came in at 0 stock in the last 90 days, no sale since — the same sizes as New Additions — a penny under the lead (1% under a self-poster) to get the first sale (up to it when a dearer seller is shown, never over the RRP), never below break-even', dot: 'bg-violet-500', tag: 'bg-violet-600' },
   { key: 'raise', label: 'Raise', verb: 'Raise', tagText: 'Raise', rule: 'We have the Buy Box and the next rival is more than 2% above — a small step up (at most 3%). Sold in 30 days', dot: 'bg-emerald-500', tag: 'bg-emerald-600' },
   { key: 'cut', label: 'Cut', verb: 'Cut', tagText: 'Cut', rule: 'A rival has the Buy Box at a price that still keeps us £3 a pair — a penny under it (1% under a self-poster — or leave it when that would go under £3)', dot: 'bg-rose-500', tag: 'bg-rose-600' },
 ];
@@ -115,6 +115,11 @@ type Done =
 export default function AmzBuyBoxDeckPage() {
   const { logout } = useAuth();
   const gParam = useUrlParam('g');
+  // CAME FROM DAILY (owner, 2026-12-06: the Pricing buttons go straight to the cards): ?from= is where Back returns — our own paths
+  // only; carried on the tab links. Without it Back goes to the Amazon Pricing home, as before.
+  const fromRaw = useUrlParam('from');
+  const from = fromRaw && fromRaw.startsWith('/') && !fromRaw.startsWith('//') ? fromRaw : null;
+  const fromQs = from ? `&from=${encodeURIComponent(from)}` : '';
   // Old links (?g=room / can_match) land on the matching tab.
   const gWanted: AmzDeckKind | null = gParam === 'new' ? 'new' : gParam === 'raise' || gParam === 'room' ? 'raise'
     : gParam === 'cut' || gParam === 'can_match' ? 'cut' : null;
@@ -250,13 +255,13 @@ export default function AmzBuyBoxDeckPage() {
         {/* 1 TOOLBAR — tabs · how old the reading is. No result message here any more (it sits under the card). */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {/* Back to the tiles — worded "Back", not "Amazon Pricing", so it isn't read as the nav button (owner, 2026-11-13). */}
-          <Link href="/amz" title="Back to the New / Raise / Cut tiles"
+          <Link href={from ?? '/amz'} title={from ? 'Back' : 'Back to the New / Raise / Cut tiles'}
             className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50">
             ← Back
           </Link>
           <div className="inline-flex w-full rounded-lg border border-slate-200 bg-white p-0.5 shadow-sm sm:w-auto">
             {DECKS.map((d) => (
-              <Link key={d.key} href={`/amz/buybox/deck?g=${d.key}`} title={d.rule}
+              <Link key={d.key} href={`/amz/buybox/deck?g=${d.key}${fromQs}`} title={d.rule}
                 className={'inline-flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm sm:flex-none ' + (d.key === deck ? 'bg-slate-100 font-medium text-slate-900 ring-1 ring-inset ring-slate-200' : 'text-slate-600 hover:bg-slate-50')}>
                 <span className={`inline-block h-2 w-2 rounded-full ${d.dot}`} /> {d.label}
                 <span className="font-semibold tabular-nums text-slate-900">{toDo(d.key) ?? ''}</span>
@@ -437,10 +442,10 @@ function Card({ card, n, busy, setDone, onSet, onLeave, onPrev, onUndo, onNext, 
         {card.weeks_left !== null && <span title="FBA stock ÷ the last 30 days' pace"> · {card.weeks_left} wks</span>}
         <span className="text-slate-300"> · </span>
         {isNew ? (
-          <span title="Days since this size first landed at Amazon — New until its first sale, or 30 days">
-            {/* "N DAYS LIVE" only (owner, 2026-12-05): the "N days left to get the first sale" countdown read like New Additions'
-                90-day clock. Shown on New cards only, so it never passes 29 (server NEW_DAYS). */}
-            no Amazon sale yet · {card.landed_ago === null ? '—' : card.landed_ago === 0 ? 'live today' : `${card.landed_ago} day${card.landed_ago === 1 ? '' : 's'} live`}
+          <span title="Days since this size came in at 0 stock — New until its first sale (any channel), or 90 days">
+            {/* THE ONE NEW (owner, 2026-12-06): the clock is New Additions' — days since it came in at 0, never past 89. Was "N days
+                live" at Amazon, 30 days. */}
+            not sold yet · {card.landed_ago === null ? '—' : card.landed_ago === 0 ? 'in today' : `in ${card.landed_ago} day${card.landed_ago === 1 ? '' : 's'} ago`}
           </span>
         ) : (
           <span>

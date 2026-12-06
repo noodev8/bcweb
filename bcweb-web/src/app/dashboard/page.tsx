@@ -100,8 +100,10 @@ interface Group {
 }
 
 /* =====================================================================================================================================
-   THE MENU — every screen ONCE (owner, 2026-10-26). Daily's screens (Shopify / Amazon Pricing, Amazon Order, New Additions,
-   Prospects) are not in it. ORDER IS THE OWNER'S; don't sort.
+   THE MENU — every screen ONCE (owner, 2026-10-26). Daily's screens (the pricing cards, Amazon Order, New Additions, Prospects) are
+   not in it. ORDER IS THE OWNER'S; don't sort. Since 2026-12-06 Daily's Pricing buttons open the CARDS, so the two pricing HOMES
+   (Amazon Pricing — Buy Box strip, Search, lists, Send to Amazon; Shopify Pricing — the list) are no longer Daily screens and sit
+   at the top of the Pricing group.
 ===================================================================================================================================== */
 const GROUPS: Group[] = [
   {
@@ -126,6 +128,9 @@ const GROUPS: Group[] = [
     blurb: 'Groups, rules and price checks',
     icon: TagIcon,
     tiles: [
+      // The two pricing homes (header, THE MENU — 2026-12-06): Daily's buttons go straight to the cards; these hold the rest.
+      { title: 'Amazon Pricing', subtitle: 'Buy Box, search, lists', description: 'Where we win and lose the Buy Box, search any size into cards, the full lists, and Send to Amazon.', href: '/amz', icon: Squares2X2Icon },
+      { title: 'Shopify Pricing', subtitle: 'Every style, one list', description: 'Every Shopify style in stock with its price and review date — Due on or off — and the price cards.', href: '/pricing', icon: TagIcon },
       // Style price (owner, 2026-11-18): one style, every size, every channel — set one price, adjust any cell, commit once.
       { title: 'Style price', subtitle: 'One style, every channel', description: 'Find a style, set one price on Shopify, Amazon and eBay, adjust any size, then send.', href: '/pricing/style-price', icon: CurrencyPoundIcon },
       { title: 'Shopify vs Amazon', subtitle: 'Shopify never under Amazon', description: 'Every style live on Amazon — Shopify price against Amazon’s per-size spread.', href: '/pricing/vs-amazon', icon: ScaleIcon },
@@ -337,12 +342,16 @@ function Daily() {
         <div className={jobCell + ' lg:col-span-3'}>
           <TileHead icon={Squares2X2Icon} title="Pricing" sub="Prices to look at" />
           <div className="mt-auto grid grid-cols-3 gap-2 pt-4">
-            <CountLink href="/pricing" label="Shopify" n={due.data?.shopify ?? null} unit="due" />
+            {/* STRAIGHT TO THE CARDS (owner, 2026-12-06: "we no longer use lists. We always use cards now" … "point them straight at the
+                cards"): Shopify → the Shopify price cards on Due; Amazon → the Due cards; Buy Box → the Buy Box cards (New · Raise · Cut).
+                Each Back returns here. The two homes (/pricing list, /amz tiles) stay in the menu for search, the full lists and Send to
+                Amazon (prices also go to Amazon at the next Update Orders). Was: Shopify → the list; Amazon and Buy Box → the Amazon home. */}
+            <CountLink href={`/pricing/cards?from=${encodeURIComponent('/dashboard')}`} label="Shopify" n={due.data?.shopify ?? null} unit="due" />
             {/* AMAZON (decision 27, owner 2026-11-13): DUE (by review date, worked to zero) and BUY BOX MOVES (the Chilled cards)
                 side by side; each says under it how many it worked today. BOTH open the Amazon Pricing home (owner, 2026-11-13: "same
                 navigation as its neighbour") — Due's tile there opens the Due cards; the list is under Look up. */}
-            <CountLink href="/amz" label="Amazon" n={due.data?.amazon ?? null} unit="due" done={due.data?.amazonDoneDue ?? null} />
-            <CountLink href="/amz" label="Buy Box" n={due.data?.amazonMoves ?? null} unit="moves" done={due.data?.amazonDoneMoves ?? null} />
+            <CountLink href={`/amz/due-cards?from=${encodeURIComponent('/dashboard')}&back=Dashboard`} label="Amazon" n={due.data?.amazon ?? null} unit="due" done={due.data?.amazonDoneDue ?? null} />
+            <CountLink href={`/amz/buybox/deck?from=${encodeURIComponent('/dashboard')}`} label="Buy Box" n={due.data?.amazonMoves ?? null} unit="moves" done={due.data?.amazonDoneMoves ?? null} />
           </div>
         </div>
 
@@ -353,7 +362,7 @@ function Daily() {
           <div className="mt-auto grid grid-cols-2 gap-2 pt-4">
             <Link
               href="/amazon-order"
-              className={innerBox + ' flex flex-col'}
+              className={innerBox}
             >
               <span className={innerLabel}>Amazon</span>
               <span className="mt-auto block pt-1 text-sm font-semibold text-brand-600">Open Amazon Order</span>
@@ -369,9 +378,12 @@ function Daily() {
         <div className={jobCell + ' lg:col-span-3'}>
           {/* Range's % taken off Daily (owner, 2026-11-30): New stuff and Overstock only; Range opens from the Admin group. */}
           {/* OVERSTOCK RETIRED 2026-12-06 (lib/features.ts → OVERSTOCK_UI): New stuff only. */}
-          <TileHead icon={SparklesIcon} title="Selling" sub={OVERSTOCK_UI ? 'New stuff high, Overstock low' : 'New stuff high'} />
+          {/* PROFESSIONAL WORDING (owner, 2026-12-06: "re-word … New Stuff. Lets use a more professional wording"): the tile is named after
+              its screen, New Additions; the figure is its SELL-THROUGH — the share of the new sizes sold. Was "Selling" / "New stuff" /
+              "n of m new". */}
+          <TileHead icon={SparklesIcon} title="New Additions" sub={OVERSTOCK_UI ? 'Sell-through high, Overstock low' : 'Sizes in at 0 stock, last 90 days'} />
           <div className={'mt-auto grid gap-2 pt-4 ' + (OVERSTOCK_UI ? 'grid-cols-2' : 'grid-cols-1')}>
-            <CountLink href="/analytics/new-additions" label="New stuff" n={soldPct} unit={newSkus ? `${newSkus.sold} of ${newSkus.total} new` : 'new SKUs'} />
+            <CountLink href="/analytics/new-additions" label="Sell-through" n={soldPct} unit={newSkus ? `${newSkus.sold} of ${newSkus.total} sizes sold` : 'new sizes'} />
             {OVERSTOCK_UI && <CountLink href="/analytics/overstock" label="Overstock" n={overPct}
               unit={overOf && overOf.judged !== undefined ? `${overOf.over.toLocaleString('en-GB')} of ${overOf.judged.toLocaleString('en-GB')} pairs` : 'pairs'} />}
           </div>
@@ -471,7 +483,10 @@ function BackupWarning() {
 // that take a brand edge on hover. THE NUMBERS ARE THE ONE LOUD THING — everything around them is quiet: plain icons (no tinted chips),
 // sentence-case labels (no all caps), no hover shadows. Shared so the Ordering link box and the count boxes can't drift apart.
 const jobCell = 'flex flex-col bg-white p-5';
-const innerBox = 'rounded-xl bg-slate-50 px-3 py-3 text-center outline-none ring-1 ring-inset ring-slate-200/70 transition-colors hover:bg-white hover:ring-brand-500 focus-visible:ring-2 focus-visible:ring-brand-500';
+// ONE HEIGHT FOR EVERY INNER BOX (owner, 2026-12-06: "have the same height for internal boxes please") — fixed, so a box with the
+// "✓ n" line (Pricing's Amazon / Buy Box) and one without, or the Open Amazon Order box, are all the same; CountLink keeps an empty
+// line where "✓ n" would be, so every big number sits at one height too.
+const innerBox = 'flex h-[7.5rem] flex-col items-center rounded-xl bg-slate-50 px-3 py-3 text-center outline-none ring-1 ring-inset ring-slate-200/70 transition-colors hover:bg-white hover:ring-brand-500 focus-visible:ring-2 focus-visible:ring-brand-500';
 const innerLabel = 'block text-xs font-medium text-slate-500';
 
 function TileHead({ icon: I, title, sub }: { icon: Icon; title: string; sub: string }) {
@@ -505,9 +520,10 @@ function CountLink({ href, label, n, unit, done }: { href: string; label: string
       {/* Nothing waiting reads faint (a 0, or the dash while loading), so the eye lands only on the numbers that are work. */}
       <span className={'mt-1 block text-3xl font-semibold tabular-nums leading-none tracking-tight ' + (n === null || n === 0 ? 'text-slate-300' : 'text-slate-900')}>{n === null ? '–' : n}</span>
       <span className="mt-1.5 block text-xs text-slate-500">{unit}</span>
-      {done !== undefined && (done
+      {done !== undefined ? (done
         ? <span className="block text-xs font-medium text-emerald-700" title={`${done} done today`}>✓ {done}</span>
-        : <span className="block text-xs text-slate-400" title="None done today yet">✓ 0</span>)}
+        : <span className="block text-xs text-slate-400" title="None done today yet">✓ 0</span>)
+        : <span className="invisible block text-xs" aria-hidden>✓ 0</span>}
     </Link>
   );
 }

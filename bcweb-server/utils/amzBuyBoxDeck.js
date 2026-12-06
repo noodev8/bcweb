@@ -13,15 +13,17 @@ Purpose: Give every Amazon size IN STOCK AT AMAZON (FBA live > 0) ONE answer —
 IN STOCK ONLY (decision 13): a size with nothing live at FBA (inbound-only, sold out) gets no answer — the `not_live` group drops off.
          A sold-out size is Amazon Order's job (restock). The answers add up to the in-stock total.
 
-NEW (decision 20 — "new is just first sale, then normal rules"): live at FBA, LANDED in the last NEW_DAYS (its first amz_size_history day
-         with live > 0, or a ledger row with total > 0 — history reaches back to 2025-05-02), and NO Amazon sale yet. While new it is in
-         no other pile. The card: a rival leads → a PENNY UNDER THE LEAD, straight away (no sold-in-30-days test — "bite quickly ... get
+NEW (decision 20 — "new is just first sale, then normal rules"): live at FBA and NEW BY THE ONE RULE (owner, 2026-12-06: "switch to
+         one NEW. the new one") — utils/newSince.js → readUnsoldNew, the same sizes as New Additions: came in at 0 stock (first delivery
+         or a restock after selling out) in the last 90 days, and no sale since on any channel (or an Amazon order pending). While new
+         it is in no other pile. (Was: landed at Amazon in the last 30 days with no Amazon sale ever — a restock or a size already sold
+         on Shopify never counted, and a size went to the normal rules at day 30; git history.) The card: a rival leads → a PENNY UNDER THE LEAD, straight away (no sold-in-30-days test — "bite quickly ... get
          it sold"); floor = BREAK-EVEN (profit £0, not the £3 walk-away — a pair sold at £0–£3 lands in Amazon Order's Simmer; a loss is
          never reordered). We already lead → no card. A rival shown at a price DEARER than ours → UP to a penny under it, never over
          the RRP (owner, 2026-11-13: "get the card"; at the RRP already = no card, reason `rrp`). And (owner, 2026-11-13: "keep it"):
            - a penny under would be below break-even → level with the lead if that is still a cut and not a loss, else no card
              (the same shape as Chilled's walk-away rule).
-         The first sale — or NEW_DAYS without one — ends it: the size joins the normal answers. No raises on New.
+         The first sale (any channel) — or day 90 without one — ends it: the size joins the normal answers. No raises on New.
          A SELF-POSTING lead on New: SELF_POST_UNDER under it (as can_match below), floor break-even, else no card (`breakeven`) —
          never a penny under or level with a self-poster.
 
@@ -85,7 +87,7 @@ const ANSWERS = ['new', 'raise', 'cut', 'leave', 'off'];
 const RAISE_CAP = 0.03;            // a raise is at most this much on our price per step
 const OVER_CHEAPER_CAP = 0.02;     // ...and at most 2% over a rival already cheaper than us (header)
 const SELF_POST_UNDER = 0.01;      // can_match / New: this far under a self-posting lead, never a penny (header, decision 30)
-const NEW_DAYS = 30;               // New = landed within this many days, no Amazon sale yet
+const { NEW_DAYS, readUnsoldNew } = require('./newSince');   // New = the one NEW (header)
 const LEAVE_BACK_DAYS = 7;         // a left card comes back after this many days (or as soon as its suggestion changes)
 const REVIEW_DAYS = 28;            // a Set or a Leave moves the Amazon Due date 4 weeks out, keeping a later one
 const PRESS_KEEP_MONTHS = 12;      // amz_buybox_press is kept this long
@@ -261,22 +263,23 @@ async function readDeck(db, { answersOnly = false, q: qIn = '', groupid: gIn = '
   const live = screen.rows.filter((r) => r.live > 0 && matchesSearch(r, q) && matchesStyle(r, g));
   const liveCodes = live.map((r) => r.code);
 
-  // NEW + NOT-FOR-THIS-SCREEN facts, one query for every in-stock size: the landing date (first history day live, or a ledger day
-  // with stock), any Amazon sale ever, and an Amazon sale within RECENT_SALE_DAYS.
-  const facts = liveCodes.length ? (await db.query(
-    `SELECT c.code,
-            (CURRENT_DATE - (SELECT MIN(h.day) FROM amz_size_history h WHERE h.code = c.code
-               AND (COALESCE(h.live, 0) > 0 OR (h.source = 'ledger' AND COALESCE(h.total, 0) > 0))))::int AS landed_ago,
-            EXISTS (SELECT 1 FROM sales s WHERE s.channel = 'AMZ' AND s.code = c.code AND s.qty > 0) AS sold_ever,
-            EXISTS (SELECT 1 FROM sales s WHERE s.channel = 'AMZ' AND s.code = c.code AND s.qty > 0
-                      AND s.solddate >= CURRENT_DATE - $2::int) AS sold_recent
-     FROM unnest($1::text[]) AS c(code)`, [liveCodes, RECENT_SALE_DAYS])).rows : [];
-  const factOf = Object.fromEntries(facts.map((x) => [x.code, x]));
+  // NEW (header — the one NEW): code -> days since it came in at 0, for the unsold new sizes. NOT-FOR-THIS-SCREEN fact: an Amazon
+  // sale within RECENT_SALE_DAYS, one query for every in-stock size.
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+  const [unsoldNew, facts] = await Promise.all([
+    liveCodes.length ? readUnsoldNew((sql, params) => db.query(sql, params), today) : new Map(),
+    liveCodes.length ? db.query(
+      `SELECT c.code,
+              EXISTS (SELECT 1 FROM sales s WHERE s.channel = 'AMZ' AND s.code = c.code AND s.qty > 0
+                        AND s.solddate >= CURRENT_DATE - $2::int) AS sold_recent
+       FROM unnest($1::text[]) AS c(code)`, [liveCodes, RECENT_SALE_DAYS]).then((x) => x.rows) : [],
+  ]);
+  const factOf = Object.fromEntries(facts.map((x) => [x.code, { ...x, landed_ago: unsoldNew.has(x.code) ? unsoldNew.get(x.code) : null }]));
 
   // 1) every in-stock size's answer, before the waiting checks.
   const all = live.map((r) => {
     const f = factOf[r.code] || {};
-    const isNew = f.landed_ago !== null && f.landed_ago !== undefined && f.landed_ago < NEW_DAYS && !f.sold_ever;
+    const isNew = unsoldNew.has(r.code);   // the one NEW (header); landed_ago = days since it came in at 0
     if (isNew) {
       if (r.group === 'error') return { r, answer: 'new', reason: 'error', landed_ago: f.landed_ago };
       if (r.our_eligible === false) return { r, answer: 'new', reason: 'not_eligible', landed_ago: f.landed_ago };

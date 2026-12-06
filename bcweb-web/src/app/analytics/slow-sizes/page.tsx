@@ -83,7 +83,7 @@ function StockLadderFront() {
   return (
     <AppShell backHref={from ?? '/dashboard'} backLabel={back ?? 'Dashboard'}>
       {/* DECOMMISSIONED (owner, 2026-12-06) — a plain line, the screen still works; NEW is being united on New stuff. */}
-      <p className="mb-4 text-sm text-slate-500">Range is decommissioned — not in use, kept for now. New items are on New stuff.</p>
+      <p className="mb-4 text-sm text-slate-500">Range is decommissioned — not in use, kept for now. New items are on New Additions.</p>
       {q.error && <div className="mb-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{q.error.message}</div>}
       {!d && !q.error && <p className="text-sm text-slate-400">Loading…</p>}
       {d && (
@@ -131,10 +131,10 @@ function StockLadderFront() {
                       <>
                         <div className="h-3 w-0.5 bg-emerald-600" aria-hidden />
                         <Link href={`/analytics/new-additions?from=${encodeURIComponent('/analytics/slow-sizes')}&back=Range`}
-                          title="Open New stuff"
+                          title="Open New Additions"
                           className="rounded-full border-2 border-emerald-600 bg-emerald-600 px-4 py-1.5 text-center text-white transition hover:border-emerald-700 hover:bg-emerald-700">
                           <div className="text-sm font-semibold">
-                            New stuff {newSkus.total > 0 ? Math.round((newSkus.sold / newSkus.total) * 100) : 0}% sold
+                            New Additions {newSkus.total > 0 ? Math.round((newSkus.sold / newSkus.total) * 100) : 0}% sold
                           </div>
                           <div className="text-xs tabular-nums">
                             <span className="font-semibold">{n(newSkus.sold)}</span> of {n(newSkus.total)} new SKUs
