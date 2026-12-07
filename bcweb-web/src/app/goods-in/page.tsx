@@ -207,13 +207,13 @@ function YourAmzBox() {
           {showRoyalMail && <button type="button" onClick={() => { setPackError(null); setSizeOpen('royalmail'); }} disabled={!canRoyalMail}
             title={box.refill ? `Send Box ${box.refill.box} by Royal Mail instead: its own Amazon shipment and Click & Drop label, and Box ${box.refill.box} comes out of the shipment (the boxes after it move down one)`
               : 'Send this one box by Royal Mail: its own Amazon shipment and its own Click & Drop label'}
-            className="flex shrink-0 items-center gap-2 rounded-lg border border-red-300 bg-white px-4 py-1.5 text-base font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40">
-            <TruckIcon className="h-5 w-5" />{rmBusy || rmJob?.state === 'running' ? 'Royal Mail…' : box.shipKey !== null ? 'Finish Royal Mail' : 'Royal Mail'}
+            className="flex shrink-0 items-center gap-2.5 rounded-lg border-2 border-red-300 bg-white px-7 py-3.5 text-lg font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40">
+            <TruckIcon className="h-6 w-6" />{rmBusy || rmJob?.state === 'running' ? 'Royal Mail…' : box.shipKey !== null ? 'Finish Royal Mail' : 'Royal Mail'}
           </button>}
           {showPack && <button type="button" onClick={() => { setPackError(null); setSizeOpen('pack'); }} disabled={packing || rmBusy || box.shipKey !== null}
             title={box.shipKey !== null ? 'Royal Mail was pressed on this box: finish it (Royal Mail)' : undefined}
-            className="flex shrink-0 items-center gap-2 rounded-lg bg-brand-600 px-4 py-1.5 text-base font-semibold text-white hover:bg-brand-700 disabled:opacity-40">
-            <CheckCircleIcon className="h-5 w-5" />{packing ? 'Packing…' : box.refill ? `Pack as Box ${box.refill.box}` : 'Pack box'}
+            className="flex shrink-0 items-center gap-2.5 rounded-lg bg-brand-600 px-7 py-3.5 text-lg font-semibold text-white hover:bg-brand-700 disabled:opacity-40">
+            <CheckCircleIcon className="h-6 w-6" />{packing ? 'Packing…' : box.refill ? `Pack as Box ${box.refill.box}` : 'Pack box'}
           </button>}
           <button type="button" onClick={hide} aria-label="Close" title="Hide this until the box is packed"
             className="shrink-0 rounded-md p-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800">

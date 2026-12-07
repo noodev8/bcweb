@@ -1480,9 +1480,9 @@ function Packing({ initial, autoBack, onShipped }: {
                       title={mineUnits === 0 ? 'Nothing in your box yet'
                         : refillNo !== null ? `Send Box ${refillNo} by Royal Mail instead: its own Amazon shipment and Click & Drop label, and Box ${refillNo} comes out of the shipment (the boxes after it move down one)`
                         : 'Send this one box by Royal Mail: its own Amazon shipment and its own Click & Drop label'}
-                      className="flex items-center gap-2 rounded-lg border border-red-300 bg-white px-5 py-2.5 text-base font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="flex items-center gap-2.5 rounded-lg border-2 border-red-300 bg-white px-7 py-3.5 text-lg font-semibold text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      <TruckIcon className="h-5 w-5" />
+                      <TruckIcon className="h-6 w-6" />
                       {rmJob?.state === 'running' ? 'Royal Mail…' : mine.shipKey !== null && !working ? 'Finish Royal Mail' : 'Royal Mail'}
                     </button>}
                     {showPack && <button
@@ -1492,9 +1492,9 @@ function Packing({ initial, autoBack, onShipped }: {
                       title={mineUnits === 0 ? 'Nothing in your box yet'
                         : mine.shipKey !== null ? 'Royal Mail was pressed on this box: finish it'
                         : 'Box done — check its size, then store it and get its number'}
-                      className="flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-base font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      className="flex items-center gap-2.5 rounded-lg bg-brand-600 px-7 py-3.5 text-lg font-semibold text-white hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
                     >
-                      <CheckCircleIcon className="h-5 w-5" />
+                      <CheckCircleIcon className="h-6 w-6" />
                       {working ? 'Packing…' : refillNo !== null ? `Pack as Box ${refillNo}` : 'Pack box'}
                     </button>}
                   </>
