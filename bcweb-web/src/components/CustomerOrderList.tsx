@@ -119,6 +119,15 @@ const SENT_AMZ = 'Sent with AMZ';
 const lineLabel = (l: CustomerOrderLine) => (l.state === 'packed' && l.sent_amz ? SENT_AMZ : CUSTOMER_STATES[l.state].label);
 const orderLabel = (o: OrderGroup) =>
   (o.state === 'packed' && o.lines.every((l) => l.sent_amz) ? SENT_AMZ : CUSTOMER_STATES[o.state].label);
+// The courier on screen. A line Amazon ships (FBA, file made or not) isn't going with Royal Mail, whatever code the sync stamped at
+// insert (owner, 2026-12-07: "for the fba orders put amz as courier...its not going with rm"). Display only — the stored code is
+// untouched, so the label / Click & Drop rules are unchanged. A part-FBA order shows both.
+const byAmazon = (l: CustomerOrderLine) => isFba(l.state) || l.sent_amz;
+function orderCourier(o: OrderGroup): string {
+  const amz = o.lines.filter(byAmazon).length;
+  if (amz === 0) return courierShort(o.courier);
+  return amz === o.lines.length ? 'AMZ' : `AMZ + ${courierShort(o.courier)}`;
+}
 function inStage(o: OrderGroup, s: Stage): boolean {
   switch (s) {
     case 'topack':  return orderToPack(o);
@@ -962,7 +971,7 @@ export default function CustomerOrderList() {
                             {age === null ? '—' : age === 0 ? 'Today' : `${age}d`}
                           </span>
                         </td>
-                        <td className="whitespace-nowrap px-2 py-2.5 text-base font-medium text-slate-600">{courierShort(o.courier)}</td>
+                        <td className="whitespace-nowrap px-2 py-2.5 text-base font-medium text-slate-600">{orderCourier(o)}</td>
                         <td className="whitespace-nowrap px-3 py-2.5">
                           <span className={'rounded px-2 py-0.5 text-sm font-semibold ring-1 ring-inset ' + s.pill}>{orderLabel(o)}</span>
                           {/* A label printed this session, until the server's Packed catches up. */}
@@ -1117,7 +1126,7 @@ function OrderBox({
             {order.postcode?.trim() || 'No postcode'}
           </p>
           <p className="mt-1 truncate text-lg font-medium tabular-nums text-slate-500">
-            {order.ordernum}<span className="text-slate-400"> · {courierShort(order.courier)}</span>
+            {order.ordernum}<span className="text-slate-400"> · {orderCourier(order)}</span>
           </p>
         </div>
         {/* n of m — the number the bench reads from across the room. */}
