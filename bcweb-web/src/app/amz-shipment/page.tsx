@@ -1593,12 +1593,12 @@ function Packing({ initial, autoBack, onShipped }: {
               ref={scanRef}
               autoFocus
               value={scan}
-              onChange={(e) => setScan(e.target.value)}
+              onChange={(e) => setScan(e.target.value.toUpperCase())}
               onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onScan(); } }}
               placeholder="Scan a shoe into your box"
               aria-label="Scan into your box"
               aria-invalid={scanError ? true : undefined}
-              className={'h-12 w-full rounded-md border px-4 font-mono text-lg text-slate-900 placeholder:font-sans placeholder:text-base placeholder:text-slate-400 focus:outline-none focus:ring-2 '
+              className={'h-12 w-full rounded-md border px-4 font-mono text-lg uppercase text-slate-900 placeholder:normal-case placeholder:font-sans placeholder:text-base placeholder:text-slate-400 focus:outline-none focus:ring-2 '
                 + (scanError ? 'border-red-500 bg-red-50 focus:ring-red-500' : 'border-slate-300 focus:ring-brand-500')}
             />
             {/* Always mounted (a live region must exist before its message arrives), but takes no space until there is one. */}
