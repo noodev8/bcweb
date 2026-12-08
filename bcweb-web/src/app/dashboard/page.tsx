@@ -76,7 +76,7 @@ import {
   CursorArrowRaysIcon, MapPinIcon, TruckIcon, DocumentMagnifyingGlassIcon, ArchiveBoxIcon, ArchiveBoxXMarkIcon,
   ChevronDownIcon, ChevronRightIcon, PresentationChartLineIcon, CubeIcon, SparklesIcon, ArrowsRightLeftIcon, ScaleIcon, SunIcon, CurrencyPoundIcon,
   ChartPieIcon, CalculatorIcon, CloudArrowDownIcon, CalendarIcon, ShoppingBagIcon, BuildingStorefrontIcon, PrinterIcon, PhotoIcon,
-  RectangleStackIcon, LightBulbIcon, Cog6ToothIcon, InboxStackIcon, GlobeAltIcon, MagnifyingGlassIcon, UsersIcon,
+  RectangleStackIcon, LightBulbIcon, Cog6ToothIcon, InboxStackIcon, GlobeAltIcon, MagnifyingGlassIcon, UsersIcon, ArrowUpTrayIcon,
 } from '@heroicons/react/24/outline';
 
 type Icon = ComponentType<SVGProps<SVGSVGElement>>;
@@ -164,6 +164,9 @@ const GROUPS: Group[] = [
       { title: 'Seasons', subtitle: 'Summer, winter or all year', description: 'Each style’s year of sales against its season — re-season in bulk.', href: '/seasons', icon: CalendarIcon },
       { title: 'Brands', subtitle: 'What each brand earned', description: 'Revenue, profit and margin per brand over the last year or six months.', href: '/brands', icon: ChartPieIcon },
       { title: 'Shop Labels', subtitle: 'Print shop price labels', description: 'Pick styles and print their price labels for the shop.', href: '/shop-labels', icon: PrinterIcon },
+      // Rieker stock (owner, 2026-12-08: "in products and stock … a section/button that runs the scripts for updating rieker stock and
+      // rankings") — "load the Rieker list" from a screen. On no other group.
+      { title: 'Rieker stock', subtitle: 'Load the stock list PDF', description: 'Load Rieker’s stock list — Can’t get set on Rieker and Remonte sizes — then refresh the Amazon rankings.', href: '/supplier-stock', icon: ArrowUpTrayIcon },
     ],
   },
   {

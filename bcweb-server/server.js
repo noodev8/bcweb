@@ -434,6 +434,9 @@ app.use('/prospect-reopen', require('./routes/prospect-reopen'));           // P
 app.use('/prospect-amazon-search', require('./routes/prospect-amazon-search')); // GET ?q, brand: Amazon search — rank, Buy Box, sellers, supplier stock — READ ONLY
 app.use('/prospect-check-amazon', require('./routes/prospect-check-amazon'));   // POST: read the line's listing from Amazon, save it as a check — WRITES prospect_check
 app.use('/supplier-prospects', require('./routes/supplier-prospects'));         // GET: Rieker list — styles we can get, how they sell on Amazon — READ ONLY
+// Rieker stock (owner, 2026-12-08): Products & stock's button for "load the Rieker list" — rules utils/supplierStockUpdate.js.
+app.use('/supplier-stock-update', require('./routes/supplier-stock-update'));   // POST pdf: load the list + Can't get, then Amazon ranks (background) — WRITES
+app.use('/supplier-stock-update-status', require('./routes/supplier-stock-update-status')); // GET: the run, and what's stored — READ ONLY
 // Size gaps (2026-11-08): sizes missing from styles we sell, as SKU prospects — rules utils/sizeGaps.js, reached from Prospects.
 app.use('/size-gaps', require('./routes/size-gaps'));                       // GET: the list + Prospects' link count — READ ONLY
 app.use('/size-gap-mark', require('./routes/size-gap-mark'));               // POST: Park 3/6 months · Not made · Ordered — WRITES size_gap_mark (+ bclog)

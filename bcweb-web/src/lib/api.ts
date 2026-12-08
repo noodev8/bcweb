@@ -5479,6 +5479,32 @@ export interface SupplierProspect {
   scanned: boolean;   // false = added by a newer load, not yet looked up on Amazon
 }
 export interface SupplierProspects { list_date: string | null; scanned_at: string | null; rows: SupplierProspect[] }
+// --- Rieker stock (owner, 2026-12-08): Products & stock's Update — the list PDF in, Can't get set, then Amazon ranks, in the background.
+// Server: utils/supplierStockUpdate.js (POST /supplier-stock-update, GET /supplier-stock-update-status).
+export interface SupplierStockJob {
+  id: number; supplier: string; by: string; fileName: string | null; startedAt: string; finishedAt: string | null;
+  state: 'running' | 'done' | 'failed'; step: string; progress: { done: number; total: number } | null;
+  log: { at: string; text: string }[]; message: string | null;
+  list: { listDate: string; styles: number; inStock: number; sizes: number; noCost: number; liveSizes: number; marked: number; released: number } | null;
+  scan: { styles: number; codes: number; found: number; ranked: number; failed: number } | null;
+}
+export interface SupplierStockStored { list_date: string | null; styles: number; scanned_at: string | null; scanned_list_date: string | null; ranked: number }
+export function getSupplierStockUpdate(supplier = 'rieker') {
+  return request<{ job: SupplierStockJob | null; stored: SupplierStockStored }>(
+    { url: '/supplier-stock-update-status', method: 'GET', params: { supplier } },
+    (b) => ({ job: b.job ?? null, stored: b.stored })
+  );
+}
+export function startSupplierStockUpdate(file: File, supplier = 'rieker') {
+  const form = new FormData();
+  form.append('supplier', supplier);
+  form.append('pdf', file);
+  return request<{ job: SupplierStockJob }>(
+    { url: '/supplier-stock-update', method: 'POST', data: form, headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 },
+    (b) => ({ job: b.job })
+  );
+}
+
 export function getSupplierProspects(supplier = 'rieker') {
   return request<SupplierProspects>(
     { url: '/supplier-prospects', method: 'GET', params: { supplier } },
