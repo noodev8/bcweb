@@ -42,6 +42,7 @@ import SizeDialog from '@/components/AmzBoxSizeDialog';
 import { packAmzShipmentBox, getAmzInboundStatus } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
 import { sendRoyalMailBox, printRoyalMailLabels, royalMailNote } from '@/lib/amzRoyalMail';
+import RoyalMailProcessing from '@/components/RoyalMailProcessing';
 import { useAmzBoxFinish } from '@/lib/amzBoxFinish';
 import { CheckCircleIcon, CubeIcon, PrinterIcon, TruckIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import AppShell from '@/components/AppShell';
@@ -143,29 +144,31 @@ function YourAmzBox() {
     setRmMsg(null);
     setRmDone(null);
     const r = await sendRoyalMailBox(user, d, inbound.refresh);
+    if (!r.ok) { setRmBusy(false); setPackError(r.error); refocus(); return; }
+    setRmPrinting(true); // BOX PROCESSING stays up until the labels are printed (printLabels)
     setRmBusy(false);
-    if (!r.ok) { setPackError(r.error); refocus(); return; }
     setRmDone(r.job.key);
     await printLabels(r.job.result.planId);
     refocus();
   }
 
+  // Printed → the notice closes (owner, 2026-12-08: "once labels are printed clear it"); a print that failed keeps it, with Print labels.
   async function printLabels(planId: string) {
     setRmPrinting(true);
     setRmMsg(null);
     const msg = await printRoyalMailLabels(planId, refocus);
+    if (msg.ok) setRmDone(null);
     setRmPrinting(false);
     setRmMsg(msg);
   }
 
   return (
     <>
-      {rmBusy && rmJob?.state === 'running' && (
-        <div role="status" className="mb-3 rounded-lg border border-slate-300 bg-slate-50 px-4 py-3 text-base text-slate-700">
-          Royal Mail box, {rmJob.units} units: {rmJob.step}…
-        </div>
+      {/* BOX PROCESSING (owner, 2026-12-08): red and big from the press until the labels are printed (components/RoyalMailProcessing). */}
+      {((rmBusy && rmJob?.state === 'running') || (shownJob && rmPrinting)) && rmJob && (
+        <RoyalMailProcessing units={rmJob.units} step={rmJob.state === 'running' ? rmJob.step : 'Printing the labels'} className="mb-3 rounded-lg" />
       )}
-      {shownJob && (
+      {shownJob && !rmPrinting && (
         <div role="status" className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border-2 border-emerald-300 bg-emerald-50 px-4 py-3 text-base text-emerald-900">
           <TruckIcon className="h-6 w-6 shrink-0" />
           <span className="flex-1">

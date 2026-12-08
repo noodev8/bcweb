@@ -152,6 +152,7 @@ import {
   activeUnits, type ActiveLine, type ActiveDims,
 } from '@/lib/amzActiveBox';
 import { sendRoyalMailBox, printRoyalMailLabels, royalMailNote } from '@/lib/amzRoyalMail';
+import RoyalMailProcessing from '@/components/RoyalMailProcessing';
 import { useAmzBoxFinish } from '@/lib/amzBoxFinish';
 
 type BoxLine = ActiveLine;
@@ -716,22 +717,25 @@ function Packing({ initial, autoBack, onShipped }: {
       setBoxError(r.error);
       return;
     }
+    setRmPrinting(true); // BOX PROCESSING stays up until the labels are printed (printLabels)
     setWorking(false);
     setHistory([]);
     setLastScan(null);
     setScanError(null);  // a "Royal Mail was pressed on this box" refusal is over: the next box can be scanned
     setMenuOpen(false);
     if (r.job.refillBox != null) await rereadBoxes(); // an unpacked box: its stored box is gone, the later ones renumbered
-    await printLabels(r.job.result.planId);
+    await printLabels(r.job.result.planId, r.job.key);
     refocus();
   }
 
-  async function printLabels(planId: string) {
+  // Printed → the notice closes (owner, 2026-12-08: "once labels are printed clear it"); a print that failed keeps it, with Print labels.
+  async function printLabels(planId: string, key: string) {
     setRmPrinting(true);
     setRmMsg(null);
     const msg = await printRoyalMailLabels(planId, refocus);
-    setRmPrinting(false);
     await inbound.refresh();
+    if (msg.ok) setRmClosed(key);
+    setRmPrinting(false);
     setRmMsg(msg);
   }
 
@@ -1630,12 +1634,16 @@ function Packing({ initial, autoBack, onShipped }: {
             </div>
           )}
 
-          {/* ROYAL MAIL — the last box: its steps while it runs, then the tracking (sent to Amazon by the server) and its labels. */}
-          {onMine && rmJob && rmClosed !== rmJob.key && (rmJob.state === 'running' || rmJob.placed) && (
+          {/* ROYAL MAIL — the last box: BOX PROCESSING while it runs and prints; then, only if a label failed or it stopped once
+              booked, the tracking (sent to Amazon by the server) and Print labels. */}
+          {/* BOX PROCESSING (owner, 2026-12-08): red and big from the press until the labels are printed (components/RoyalMailProcessing). */}
+          {onMine && rmJob && rmClosed !== rmJob.key && (rmJob.state === 'running' || (rmPrinting && rmJob.result)) && (
+            <RoyalMailProcessing units={rmJob.units} step={rmJob.state === 'running' ? rmJob.step : 'Printing the labels'} />
+          )}
+          {onMine && rmJob && rmClosed !== rmJob.key && rmJob.state !== 'running' && !(rmPrinting && rmJob.result) && rmJob.placed && (
             <div role="status" className={'flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-slate-200 px-4 py-3 text-sm '
-              + (rmJob.state === 'running' ? 'bg-slate-50 text-slate-700' : rmJob.result ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-800')}>
-              {rmJob.state === 'running' ? <span className="flex-1">Royal Mail box, {rmJob.units} units: {rmJob.step}…</span>
-                : !rmJob.result ? (
+              + (rmJob.result ? 'bg-emerald-50 text-emerald-900' : 'bg-red-50 text-red-800')}>
+              {!rmJob.result ? (
                   <span className="flex-1">
                     Royal Mail: {rmJob.message}
                     {rmJob.sellerCentral && <> <a href={rmJob.sellerCentral} target="_blank" rel="noreferrer" className="font-semibold underline">Open in Seller Central</a></>}
@@ -1649,16 +1657,14 @@ function Packing({ initial, autoBack, onShipped }: {
                       {' '}<a href={rmJob.result.sellerCentral} target="_blank" rel="noreferrer" className="font-semibold underline">Open in Seller Central</a>
                       {rmJob.result.refillWarning && <span className="block font-semibold text-red-700">{rmJob.result.refillWarning}</span>}
                     </span>
-                    <button type="button" disabled={rmPrinting} onClick={() => rmJob.result && printLabels(rmJob.result.planId)}
+                    <button type="button" disabled={rmPrinting} onClick={() => rmJob.result && printLabels(rmJob.result.planId, rmJob.key)}
                       className="flex items-center gap-1.5 rounded border border-emerald-300 bg-white px-2.5 py-1 font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40">
                       <PrinterIcon className="h-4 w-4" />{rmPrinting ? 'Getting labels…' : 'Print labels'}
                     </button>
                   </>
                 )}
-              {rmJob.state !== 'running' && (
-                <button type="button" onClick={() => { setRmClosed(rmJob.key); setRmMsg(null); refocus(); }} aria-label="Close"
-                  className="rounded px-2 py-1 text-lg hover:bg-white/60">×</button>
-              )}
+              <button type="button" onClick={() => { setRmClosed(rmJob.key); setRmMsg(null); refocus(); }} aria-label="Close"
+                className="rounded px-2 py-1 text-lg hover:bg-white/60">×</button>
               {rmMsg?.ok && <div className="w-full">{rmMsg.ok}</div>}
               {(rmMsg?.error || (rmJob.result?.labelError && !rmPrinting)) && (
                 <div className="w-full font-semibold text-red-700">{rmMsg?.error || rmJob.result?.labelError}</div>
