@@ -104,7 +104,8 @@ and carrier are confirmed; Amazon's DPD is never booked above the price shown �
 price) and the box labels print on the Zebra
 straight away (one 4 × 6 page per box, the Royal Mail label's QZ Tray path). The printer is a choice (owner 2026-11-17), "Labels
 print on" in the confirm box and on the booked notice: the Zebra by default, any printer QZ Tray sees, or the browser's print dialog;
-remembered per PC (BOX LABEL PRINTER below). Every print also saves the PDF to Downloads, just in case (owner 2026-11-17).
+remembered per PC (BOX LABEL PRINTER below). No copy to Downloads (owner 2026-12-08: saving it opened the PDF reader, and the labels
+auto print); Download labels beside Reprint labels saves it, just in case.
 Cancel drops the plan, free. Booked = the boxes are FROZEN (Pack / Delete refuse) until Mark shipped; the booked notice keeps Reprint
 labels. BOOK DPD (2026-11-19, its own button on the booked notice, our own DPD only): one DPD Parcel Next Day consignment to the
 warehouse, the DPD labels on the DPD printer (raw through QZ Tray — never the Zebra; printer + EPL/CLP remembered per PC), and the
@@ -151,7 +152,7 @@ import {
   useActiveBox, addToActiveBox, takeFromActiveBox, setActiveDims, emptyActiveBox, packedActiveBox, packedFor, dismissPacked, startRefill, setRefill,
   activeUnits, type ActiveLine, type ActiveDims,
 } from '@/lib/amzActiveBox';
-import { sendRoyalMailBox, printRoyalMailLabels, royalMailNote } from '@/lib/amzRoyalMail';
+import { sendRoyalMailBox, printRoyalMailLabels, downloadRoyalMailLabels, royalMailNote } from '@/lib/amzRoyalMail';
 import RoyalMailProcessing from '@/components/RoyalMailProcessing';
 import { useAmzBoxFinish } from '@/lib/amzBoxFinish';
 
@@ -230,12 +231,10 @@ function saveBoxPrinter(p: string) {
   try { if (p) localStorage.setItem(BOX_PRINTER_KEY, p); else localStorage.removeItem(BOX_PRINTER_KEY); } catch { /* not remembered */ }
 }
 
-// BOX LABELS PDF, saved too (owner, 2026-11-17: "also download the labels as pdf in downloads just incase"). Every print (and reprint)
-// also saves the same PDF to the browser's Downloads folder, named by the FBA15 id, so a jammed or lost print can be printed from the
-// file. Chrome adds " (1)" to a second copy rather than overwriting.
+// BOX LABELS PDF to Downloads — only on the Download labels button beside Reprint labels (owner, 2026-12-08: "just incase"), never
+// with a print (that opened the PDF reader). Named by the FBA15 id; Chrome adds " (1)" to a second copy rather than overwriting.
 function downloadBoxLabels(base64: string, fba: string) {
-  const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  const url = URL.createObjectURL(new Blob([fromBase64(base64)], { type: 'application/pdf' }));
   const a = document.createElement('a');
   a.href = url;
   a.download = `Amazon box labels ${fba || 'shipment'}.pdf`;
@@ -442,6 +441,7 @@ function Packing({ initial, autoBack, onShipped }: {
   const [rmPrinting, setRmPrinting] = useState(false);
   const [rmMsg, setRmMsg] = useState<{ ok?: string; error?: string } | null>(null);
   const [rmClosed, setRmClosed] = useState<string | null>(null);
+  const [rmSaving, setRmSaving] = useState(false);
   const [inboundStarting, setInboundStarting] = useState(false);
   const [inboundError, setInboundError] = useState<string | null>(null);
   const [showFiles, setShowFiles] = useState(false);
@@ -614,6 +614,9 @@ function Packing({ initial, autoBack, onShipped }: {
     const printed = printOn && raw !== fnsku.toUpperCase();
     setLastScan({ code, printed, n: ++scanCount.current });
     setScanError(null);
+    // The Royal Mail notice stays up after its labels print (Print labels / Download labels, just in case) and clears with the first
+    // shoe of the next box (owner, 2026-12-08).
+    if (rmJob && rmJob.state !== 'running') { setRmClosed(rmJob.key); setRmMsg(null); }
     if (printed) printLabel(fnsku, code);
   }
 
@@ -724,19 +727,28 @@ function Packing({ initial, autoBack, onShipped }: {
     setScanError(null);  // a "Royal Mail was pressed on this box" refusal is over: the next box can be scanned
     setMenuOpen(false);
     if (r.job.refillBox != null) await rereadBoxes(); // an unpacked box: its stored box is gone, the later ones renumbered
-    await printLabels(r.job.result.planId, r.job.key);
+    await printLabels(r.job.result.planId);
     refocus();
   }
 
-  // Printed → the notice closes (owner, 2026-12-08: "once labels are printed clear it"); a print that failed keeps it, with Print labels.
-  async function printLabels(planId: string, key: string) {
+  // Printed → BOX PROCESSING goes and the notice stays, with Print labels and Download labels, until the next box's first shoe is
+  // scanned or × (owner, 2026-12-08 — was: closed as soon as the labels printed).
+  async function printLabels(planId: string) {
     setRmPrinting(true);
     setRmMsg(null);
     const msg = await printRoyalMailLabels(planId, refocus);
     await inbound.refresh();
-    if (msg.ok) setRmClosed(key);
     setRmPrinting(false);
     setRmMsg(msg);
+  }
+
+  // Its own busy flag: rmPrinting would put BOX PROCESSING back up.
+  async function downloadRmLabels(planId: string) {
+    setRmSaving(true);
+    const msg = await downloadRoyalMailLabels(planId);
+    setRmSaving(false);
+    if (msg.error) setRmMsg(msg);
+    refocus();
   }
 
   // UNPACK / EMPTY (see the header): your box becomes a refill of the stored box — with its shoes (Unpack) or none (Empty) — and Pack
@@ -900,9 +912,18 @@ function Packing({ initial, autoBack, onShipped }: {
     const res = await getAmzInboundLabels();
     setLabelsBusy(false);
     if (!res.success || !res.data) { setLabelsMsg({ error: res.error || 'Couldn’t get the box labels' }); return; }
-    downloadBoxLabels(res.data.pdf, res.data.fba);
     printPdfBase64(res.data.pdf, refocus, boxPrinter || undefined);
-    setLabelsMsg({ ok: `${res.data.boxes} box ${res.data.boxes === 1 ? 'label' : 'labels'} sent to ${boxPrinterLabel}, and saved to Downloads` });
+    setLabelsMsg({ ok: `${res.data.boxes} box ${res.data.boxes === 1 ? 'label' : 'labels'} sent to ${boxPrinterLabel}` });
+  }
+
+  // Download labels: the same box labels PDF to Downloads, no print.
+  async function saveBoxLabels() {
+    setLabelsBusy(true);
+    const res = await getAmzInboundLabels();
+    setLabelsBusy(false);
+    if (!res.success || !res.data) { setLabelsMsg({ error: res.error || 'Couldn’t get the box labels' }); return; }
+    downloadBoxLabels(res.data.pdf, res.data.fba);
+    refocus();
   }
 
   // BOOK DPD: our own DPD consignment + the tracking to Amazon (server), then the DPD labels on the DPD printer.
@@ -1254,6 +1275,10 @@ function Packing({ initial, autoBack, onShipped }: {
                 <button type="button" disabled={labelsBusy || !inboundJob.result.fba} onClick={printBoxLabels}
                   className="flex items-center gap-1.5 rounded border border-emerald-300 bg-white px-2.5 py-1 font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40">
                   <PrinterIcon className="h-4 w-4" />{labelsBusy ? 'Getting labels…' : labelsMsg?.ok ? 'Reprint labels' : 'Print labels'}
+                </button>
+                <button type="button" disabled={labelsBusy || !inboundJob.result.fba} onClick={saveBoxLabels}
+                  className="flex items-center gap-1.5 rounded border border-emerald-300 bg-white px-2.5 py-1 font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40">
+                  <ArrowDownTrayIcon className="h-4 w-4" />Download labels
                 </button>
                 {printerPicker}
                 {labelsMsg?.ok && <div>{labelsMsg.ok}.</div>}
@@ -1657,9 +1682,13 @@ function Packing({ initial, autoBack, onShipped }: {
                       {' '}<a href={rmJob.result.sellerCentral} target="_blank" rel="noreferrer" className="font-semibold underline">Open in Seller Central</a>
                       {rmJob.result.refillWarning && <span className="block font-semibold text-red-700">{rmJob.result.refillWarning}</span>}
                     </span>
-                    <button type="button" disabled={rmPrinting} onClick={() => rmJob.result && printLabels(rmJob.result.planId, rmJob.key)}
+                    <button type="button" disabled={rmPrinting} onClick={() => rmJob.result && printLabels(rmJob.result.planId)}
                       className="flex items-center gap-1.5 rounded border border-emerald-300 bg-white px-2.5 py-1 font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40">
                       <PrinterIcon className="h-4 w-4" />{rmPrinting ? 'Getting labels…' : 'Print labels'}
+                    </button>
+                    <button type="button" disabled={rmPrinting || rmSaving} onClick={() => rmJob.result && downloadRmLabels(rmJob.result.planId)}
+                      className="flex items-center gap-1.5 rounded border border-emerald-300 bg-white px-2.5 py-1 font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40">
+                      <ArrowDownTrayIcon className="h-4 w-4" />{rmSaving ? 'Getting labels…' : 'Download labels'}
                     </button>
                   </>
                 )}

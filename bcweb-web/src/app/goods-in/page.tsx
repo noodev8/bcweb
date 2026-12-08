@@ -30,7 +30,8 @@ Shipment.
 ROYAL MAIL FROM HERE (owner, 2026-12-02: "goods in page - add the royal mail option for amz boxes next to the pack box"). Beside Pack
 box, the same Royal Mail as AMZ Shipment's (src/lib/amzRoyalMail.ts, THE copy; server utils/amzRoyalMailBox.js): the Box size
 pop-up, then the box becomes its own Amazon shipment with a Click & Drop label, and both labels print on the Zebra by themselves. An unpacked box goes with the press and comes out of the stored boxes, as there. The strip then shows the run's steps,
-then the FBA id and tracking with Print labels, until closed. /amz-inbound-status is read only while there is a box or a press here.
+then the FBA id and tracking with Print labels and Download labels (owner, 2026-12-08: "just incase"), until closed or the next box's
+first shoe goes in. /amz-inbound-status is read only while there is a box or a press here.
 ONE BUTTON (owner, 2026-12-02): everyone gets Pack box OR Royal Mail — one choice, set on Admin -> Users (lib/amzBoxFinish.ts, read
 fresh each time this screen opens); the other is hidden. A box Royal Mail was already pressed on keeps Royal Mail, so it can be finished.
 =======================================================================================================================================
@@ -41,10 +42,10 @@ import { useState } from 'react';
 import SizeDialog from '@/components/AmzBoxSizeDialog';
 import { packAmzShipmentBox, getAmzInboundStatus } from '@/lib/api';
 import { useApiQuery } from '@/lib/useApiQuery';
-import { sendRoyalMailBox, printRoyalMailLabels, royalMailNote } from '@/lib/amzRoyalMail';
+import { sendRoyalMailBox, printRoyalMailLabels, downloadRoyalMailLabels, royalMailNote } from '@/lib/amzRoyalMail';
 import RoyalMailProcessing from '@/components/RoyalMailProcessing';
 import { useAmzBoxFinish } from '@/lib/amzBoxFinish';
-import { CheckCircleIcon, CubeIcon, PrinterIcon, TruckIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { ArrowDownTrayIcon, CheckCircleIcon, CubeIcon, PrinterIcon, TruckIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import AppShell from '@/components/AppShell';
 import GoodsInStation from '@/components/GoodsInStation';
 import { useAuth } from '@/contexts/AuthContext';
@@ -98,11 +99,16 @@ function YourAmzBox() {
   const [rmDone, setRmDone] = useState<string | null>(null);
   const [rmPrinting, setRmPrinting] = useState(false);
   const [rmMsg, setRmMsg] = useState<{ ok?: string; error?: string } | null>(null);
+  const [rmSaving, setRmSaving] = useState(false);
+  // The box's shoes when the Royal Mail notice went up: one more = the next box has started, and the notice clears (owner, 2026-12-08).
+  const [rmBaseUnits, setRmBaseUnits] = useState(0);
   const inbound = useApiQuery(units > 0 || rmBusy || rmDone ? ['amz-inbound-status'] : null, getAmzInboundStatus, {
     refreshInterval: (d) => (d?.royalMail?.state === 'running' ? 2000 : 0),
   });
   const rmJob = inbound.data?.royalMail ?? null;
   const shownJob = rmDone && rmJob?.key === rmDone && rmJob.result ? { ...rmJob, result: rmJob.result } : null;
+  // The next box's first shoe → the notice clears. Set while rendering, as `hidden` above; the guard stops it repeating.
+  if (shownJob && !rmPrinting && units > rmBaseUnits) { setRmDone(null); setRmMsg(null); }
   const canRoyalMail = units > 0 && !packing && !rmBusy && rmJob?.state !== 'running';
   // One button, set on Admin -> Users — as AMZ Shipment (see ROYAL MAIL FROM HERE).
   const showPack = finish === 'pack';
@@ -146,20 +152,30 @@ function YourAmzBox() {
     const r = await sendRoyalMailBox(user, d, inbound.refresh);
     if (!r.ok) { setRmBusy(false); setPackError(r.error); refocus(); return; }
     setRmPrinting(true); // BOX PROCESSING stays up until the labels are printed (printLabels)
+    setRmBaseUnits(activeUnits(readActiveBox(user)));
     setRmBusy(false);
     setRmDone(r.job.key);
     await printLabels(r.job.result.planId);
     refocus();
   }
 
-  // Printed → the notice closes (owner, 2026-12-08: "once labels are printed clear it"); a print that failed keeps it, with Print labels.
+  // Printed → BOX PROCESSING goes and the notice stays, with Print labels and Download labels, until the next box's first shoe goes in
+  // or × (owner, 2026-12-08 — was: closed as soon as the labels printed).
   async function printLabels(planId: string) {
     setRmPrinting(true);
     setRmMsg(null);
     const msg = await printRoyalMailLabels(planId, refocus);
-    if (msg.ok) setRmDone(null);
     setRmPrinting(false);
     setRmMsg(msg);
+  }
+
+  // Its own busy flag: rmPrinting would put BOX PROCESSING back up.
+  async function downloadLabels(planId: string) {
+    setRmSaving(true);
+    const msg = await downloadRoyalMailLabels(planId);
+    setRmSaving(false);
+    if (msg.error) setRmMsg(msg);
+    refocus();
   }
 
   return (
@@ -181,6 +197,10 @@ function YourAmzBox() {
           <button type="button" disabled={rmPrinting} onClick={() => void printLabels(shownJob.result.planId)}
             className="flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-300 bg-white px-3 py-1 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40">
             <PrinterIcon className="h-4 w-4" />{rmPrinting ? 'Getting labels…' : 'Print labels'}
+          </button>
+          <button type="button" disabled={rmPrinting || rmSaving} onClick={() => void downloadLabels(shownJob.result.planId)}
+            className="flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-300 bg-white px-3 py-1 text-sm font-semibold text-emerald-800 hover:bg-emerald-100 disabled:opacity-40">
+            <ArrowDownTrayIcon className="h-4 w-4" />{rmSaving ? 'Getting labels…' : 'Download labels'}
           </button>
           <button type="button" onClick={() => { setRmDone(null); setRmMsg(null); refocus(); }} aria-label="Close"
             className="shrink-0 rounded-md p-1 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-900">

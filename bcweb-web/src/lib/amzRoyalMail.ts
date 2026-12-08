@@ -8,8 +8,8 @@ the press and the label print live here once:
   - sendRoyalMailBox: the box's shipKey (the same key on a second press — the server never books it twice), POST /amz-royal-mail-box,
     then follow the server's run until it ends. Booked → the shoes that went come out of the box. An unpacked box (refill) goes with
     the press; STALE = it changed on another screen, nothing booked, the box stops refilling and keeps its shoes.
-  - printRoyalMailLabels: the box's two labels (Amazon's, then Royal Mail's), printed by themselves straight after the booking, a copy
-    of each to Downloads. ALWAYS THE ZEBRA (owner, 2026-12-02: "when we do royal mail can u auto print to zebra?"), found by name
+  - printRoyalMailLabels: the box's two labels (Amazon's, then Royal Mail's), printed by themselves straight after the booking. No copy
+    to Downloads with the print (owner, 2026-12-08: it opened the PDF reader) — downloadRoyalMailLabels, on its own button, instead. ALWAYS THE ZEBRA (owner, 2026-12-02: "when we do royal mail can u auto print to zebra?"), found by name
     through QZ Tray (lib/labelPrinter.ts, as Customer Orders' Royal Mail labels) — never AMZ Shipment's "Labels print on" choice,
     which is Do shipment's. No Zebra / no QZ Tray on the PC → the browser's print, never a lost label.
 =======================================================================================================================================
@@ -80,14 +80,22 @@ function saveFile(b64: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 
-// The two labels → the Zebra (see the header), and a copy of each to Downloads. Amazon's first, then Royal Mail's. `onPrinted` hands
-// focus back to the screen's scan box.
+// Download labels (owner, 2026-12-08: "just incase"): the same two PDFs to Downloads, no print. Only on the button, never with a print.
+export async function downloadRoyalMailLabels(planId: string): Promise<{ error?: string }> {
+  const res = await getAmzRoyalMailLabels(planId);
+  if (!res.success || !res.data) return { error: res.error || 'Couldn’t get the labels' };
+  const { boxPdf, rmPdf, fba } = res.data;
+  if (boxPdf) saveFile(boxPdf, `Amazon box label ${fba}.pdf`);
+  if (rmPdf) saveFile(rmPdf, `Royal Mail label ${fba}.pdf`);
+  if (!boxPdf && !rmPdf) return { error: 'No labels came back. Press Download labels again' };
+  return {};
+}
+
+// The two labels → the Zebra (see the header). Amazon's first, then Royal Mail's. `onPrinted` hands focus back to the screen's scan box.
 export async function printRoyalMailLabels(planId: string, onPrinted?: () => void): Promise<{ ok?: string; error?: string }> {
   const res = await getAmzRoyalMailLabels(planId);
   if (!res.success || !res.data) return { error: `${res.error || 'Couldn’t get the labels'}. Press Print labels.` };
-  const { boxPdf, rmPdf, fba, labelError } = res.data;
-  if (boxPdf) saveFile(boxPdf, `Amazon box label ${fba}.pdf`);
-  if (rmPdf) saveFile(rmPdf, `Royal Mail label ${fba}.pdf`);
+  const { boxPdf, rmPdf, labelError } = res.data;
   // No printer named = the Zebra by name (printPdf.ts). The browser's print, if it falls back, replaces its frame each time, so the
   // second waits for the first to be taken.
   const second = () => { if (rmPdf) setTimeout(() => printPdfBase64(rmPdf, onPrinted), 2500); };
@@ -95,5 +103,5 @@ export async function printRoyalMailLabels(planId: string, onPrinted?: () => voi
   else second();
   const n = (boxPdf ? 1 : 0) + (rmPdf ? 1 : 0);
   if (labelError) return { error: `${labelError}. Press Print labels to try again.` };
-  return { ok: `${n} labels sent to the Zebra, and saved to Downloads.` };
+  return { ok: `${n} labels sent to the Zebra.` };
 }
