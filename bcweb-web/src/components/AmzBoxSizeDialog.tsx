@@ -30,6 +30,8 @@ const FIELDS: { key: keyof BoxDims; label: string; unit: string }[] = [
 // The Birkenstock carton (owner, 2026-10-01). Nothing in the DB names it; 46 × 46 × 33 is the most common carton in amzshipment +
 // archive (15 boxes) and the owner confirmed it. Sides only — weight depends on what's packed.
 const BIRK_BOX: Partial<BoxDims> = { length: '46', width: '46', height: '33' };
+// The small carton (owner, 2026-12-08: "small box wich auto does 57, 36, 36"). Sides only, as Birk box.
+const SMALL_BOX: Partial<BoxDims> = { length: '57', width: '36', height: '36' };
 
 // Set's remembered values. Browser storage: a per-person convenience (the last size YOU used), not shared state — and every access is
 // guarded because storage can be blocked or empty (private window), in which case Set simply opens blank.
@@ -56,7 +58,7 @@ function dimsWarning(d: BoxDims): string | null {
   return parts.length ? `Over Amazon's standard box limit: ${parts.join(', ')}.` : null;
 }
 
-// BOX SIZE pop-up (see MEASUREMENTS in AMZ Shipment's header). Opened by every Pack. The four fields big, the two quick fills,
+// BOX SIZE pop-up (see MEASUREMENTS in AMZ Shipment's header). Opened by every Pack. The four fields big, the quick fills,
 // Amazon's limit warning, then Pack. It edits a DRAFT seeded from your box's size (owner, 2026-10-20: "if i type in box size then cancel
 // the box cause i wasnt ready dont save those measurements") — only Pack writes it to your box; Cancel, Esc or the backdrop drop it.
 // Enter: with all four filled it packs (ENTER ON WEIGHT PACKS, owner 2026-10-16 — now from any field); otherwise it moves to the next
@@ -89,6 +91,7 @@ export default function SizeDialog({ initial, packLabel, canPack, note, onPack, 
     else fill(loadPreset());
   }
   const onBirk = () => fill(BIRK_BOX);
+  const onSmall = () => fill(SMALL_BOX);
   const doPack = () => onPack(dims);
 
   const complete = dimsComplete(dims);
@@ -145,13 +148,18 @@ export default function SizeDialog({ initial, packLabel, canPack, note, onPack, 
               </label>
             ))}
           </div>
-          {/* QUICK FILL (owner, 2026-10-01). Birk box = the standard carton's three sides; weight is left alone because it depends on
-              what's packed. Set saves the typed size, or fills an empty one with the saved size (onSet). */}
+          {/* QUICK FILL (owner, 2026-10-01). Birk box / Small box (2026-12-08) = that carton's three sides; weight is left alone because
+              it depends on what's packed. Set saves the typed size, or fills an empty one with the saved size (onSet). */}
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => afterFill(onBirk)}
               title={`${BIRK_BOX.length} × ${BIRK_BOX.width} × ${BIRK_BOX.height} cm — weight left for you to enter`}
               className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
               Birk box
+            </button>
+            <button type="button" onClick={() => afterFill(onSmall)}
+              title={`${SMALL_BOX.length} × ${SMALL_BOX.width} × ${SMALL_BOX.height} cm — weight left for you to enter`}
+              className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              Small box
             </button>
             <button type="button" onClick={() => afterFill(onSet)}
               title="Typed a size? Set saves it. Empty size? Set fills in the saved one."

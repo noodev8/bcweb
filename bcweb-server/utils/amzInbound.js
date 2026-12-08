@@ -158,8 +158,10 @@ class Stop extends Error {} // a rule said no: shown as a plain message, not as 
 class Requote extends Stop {} // Amazon's DPD got dearer before anything was confirmed: back to the confirm box, plan kept
 
 // Amazon's async operations. Returns the WARNING texts; an ERROR / FAILED throws with Amazon's words.
+// Asked every second (was 2 s: each wait overshot Amazon's finish by ~1 s on average, ~10 waits a Royal Mail box — owner, 2026-12-08).
+// getInboundOperationStatus allows 2 a second, so once a second is inside it. 240 × 1 s = the same 4-minute give-up.
 async function waitOp(operationId, what) {
-  for (let i = 0; i < 120; i += 1) {
+  for (let i = 0; i < 240; i += 1) {
     const r = await sp.spGet(`${BASE}/operations/${operationId}`);
     if (r.operationStatus !== 'IN_PROGRESS') {
       const probs = r.operationProblems || [];
