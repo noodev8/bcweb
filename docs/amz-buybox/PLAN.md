@@ -76,7 +76,7 @@ Each in-stock (and inbound) Amazon size lands in exactly one:
 | **Winning, at the top** | We hold it, nothing to gain | Leave |
 | **Losing, can match** | Someone else holds it; the winning price still keeps ≥ £3 a pair | **Match** |
 | **Losing, can't match** | The winning price is under the walk-away | Hold / park; no race to the bottom |
-| *Not eligible* (apart) | Amazon has pulled the Buy Box | Flag; link to Shopify vs Amazon |
+| *Not eligible* (apart) | Amazon has pulled the Buy Box | Flag (Shopify vs Amazon was dropped 2026-12-09) |
 
 Row: our price · Buy Box price + holder (us / other FBA / other self-posted) · other sellers · winning price · profit a pair at it · walk-away · FBA stock (live +inbound) · pairs 30d · weeks of stock left. Tags when they apply: **Amazon Retail** is a rival · **unusual drop** (a rival down ~15%+ since the last read). **Room to go up** is sorted by £ a month gained.
 

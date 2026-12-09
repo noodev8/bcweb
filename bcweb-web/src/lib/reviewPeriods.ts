@@ -15,7 +15,7 @@ any whole number of days ≥ 1, so no route changes.
 hides a line from New Additions, whose Review column sorts every row by it), kept to four, each step about double the last: check
 soon / a week / a fortnight / leave it. 5 and 10 went (too close to their neighbours); existing 5- and 10-day dates are left alone.
 
-NOT here on purpose (they are not pricing): AMZ loaded's review (components/ReviewPicker) keeps its own list. Fixed periods stay fixed: Shopify vs Amazon 10 days, Fast sellers 7, New Additions' bulk % 3.
+NOT here on purpose (they are not pricing): AMZ loaded's review (components/ReviewPicker) keeps its own list. Fixed periods stay fixed: Fast sellers 7, New Additions' bulk % 3.
 =======================================================================================================================================
 */
 
