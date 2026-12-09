@@ -27,13 +27,16 @@ const logger = require('../utils/logger');
 
 router.use(verifyToken);
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 30 * 1024 * 1024, files: 1 } });
+// Rieker's list runs ~50MB (the 09/12/2026 one was 47MB), so 100MB. nginx on the VPS must allow the same for this path
+// (docs/deploy.txt) — the site-wide 25M answers a bare 413 before Node sees the file.
+const MAX_MB = 100;
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_MB * 1024 * 1024, files: 1 } });
 
 router.post('/', (req, res) => {
   upload.single('pdf')(req, res, async (uploadErr) => {
     try {
       if (uploadErr) {
-        if (uploadErr.code === 'LIMIT_FILE_SIZE') return res.json({ return_code: 'FILE_TOO_LARGE', message: 'The PDF is larger than 30MB' });
+        if (uploadErr.code === 'LIMIT_FILE_SIZE') return res.json({ return_code: 'FILE_TOO_LARGE', message: `The PDF is larger than ${MAX_MB}MB` });
         return res.json({ return_code: 'SERVER_ERROR', message: uploadErr.message || 'Upload failed' });
       }
       const supplier = String((req.body && req.body.supplier) || '');

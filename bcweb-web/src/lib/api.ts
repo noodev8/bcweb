@@ -5500,7 +5500,8 @@ export function startSupplierStockUpdate(file: File, supplier = 'rieker') {
   form.append('supplier', supplier);
   form.append('pdf', file);
   return request<{ job: SupplierStockJob }>(
-    { url: '/supplier-stock-update', method: 'POST', data: form, headers: { 'Content-Type': 'multipart/form-data' }, timeout: 120000 },
+    // ~50MB PDF: 10 minutes so a slow shop upload isn't cut off (the run itself is in the background).
+    { url: '/supplier-stock-update', method: 'POST', data: form, headers: { 'Content-Type': 'multipart/form-data' }, timeout: 600000 },
     (b) => ({ job: b.job })
   );
 }
