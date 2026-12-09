@@ -10,8 +10,6 @@ Purpose: The Shopify price cards walk the Shopify pricing list one STYLE at a ti
 What it adds per style:
   imagename, handle            the picture, and the Shopify product link (brookfieldcomfort.com/products/<handle>)
   profit_line                  profit a pair = per_pound * price + at_zero (utils/shopifyProfit.js → profitLine — the one formula)
-  amazon_highest               Amazon's DEAREST LIVE size (amzlive > 0) — the owner's floor, SHOWN, never obeyed (CLAUDE.md). The
-                               same figure as the drill's amazon_highest.
   last_change                  the last real Shopify price MOVE (holds skipped — new = old), who, and Shopify units sold since that
                                day. Same shape as the Amazon cards' (utils/amzBuyBoxDeck.js → lastChanges), so the card reuses the
                                Amazon "Last change" line. changed_at is NULL on old rows: change_date stands in.
@@ -42,9 +40,7 @@ async function cardDetails(db, groupids) {
 
   const [styles, sizes, changes, run] = await Promise.all([
     db.query(
-      `SELECT ss.groupid, ss.imagename, NULLIF(TRIM(ss.handle), '') AS handle, ${safeNumeric('ss.cost')} AS cost, ss.tax,
-              (SELECT MAX(${safeNumeric('a.amzprice')}) FROM amzfeed a
-                WHERE a.groupid = ss.groupid AND COALESCE(a.amzlive, 0) > 0) AS amazon_highest
+      `SELECT ss.groupid, ss.imagename, NULLIF(TRIM(ss.handle), '') AS handle, ${safeNumeric('ss.cost')} AS cost, ss.tax
        FROM skusummary ss WHERE ss.groupid = ANY($1::text[])`, [groupids]),
     db.query(
       `WITH loc AS (
@@ -88,7 +84,6 @@ async function cardDetails(db, groupids) {
       imagename: s.imagename || null,
       handle: s.handle || null,
       profit_line: profitLine(s.cost, s.tax), // STYLE grain: the card prices the style, so the style's VAT (utils/vat.js)
-      amazon_highest: num(s.amazon_highest),
       last_change: null,
       sizes: [],
     };

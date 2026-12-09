@@ -514,7 +514,6 @@ export interface OverstockSize { code: string; size: string; held: number; fba: 
 export interface ShopifyCard {
   imagename: string | null; handle: string | null;
   profit_line: { per_pound: number; at_zero: number } | null;   // profit a pair = per_pound * price + at_zero (server shopifyProfit)
-  amazon_highest: number | null;                               // Amazon's dearest live size — shown, never obeyed
   last_change: AmzLastChange | null;
   sizes: ShopifyCardSize[];
 }

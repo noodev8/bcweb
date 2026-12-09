@@ -31,7 +31,7 @@ Each view insists on certain fields in the SELECT (the error names them).
    who (picture, groupid, name, n of N, links to the style drill + Shopify) · price box with nudges · profit now → at the box price
    (`utils/shopifyProfit.js`; only a loss is coloured, red — no Amazon £3 line) · Google line: the benchmark spread across the sizes that
    have one, and how many sizes we're under / level / over; tapping it opens the sizes one per line (size, our price, the benchmark,
-   stock) · Amazon line: the dearest live size (the floor — shown, never obeyed) · stock + 30-day sales · last price change · review chips
+   stock) · Amazon line (removed 2026-12-09 with the floor) · stock + 30-day sales · last price change · review chips
    (THE list) · ← · Leave · Set. No "Match Google" and no suggested price on the basic card.
 
 3. **Bigger nudge steps (owner, 2026-11-15):** −£5 −£2 −£1 [box] +£1 +£2 +£5 — Shopify prices are mostly £50–£100.

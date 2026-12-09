@@ -35,7 +35,7 @@ THE GOOGLE LINE: the benchmark spread across the sizes that have one ("n of N si
          over Google AT THE BOX PRICE (a size price in force counts at its own price unless the box ends it). Level = within
          LEVEL_BAND either way. No suggestion and no Match button on the basic card (decision 2) — the roll-up rule from sizes to one style
          price is still open.
-THE AMAZON LINE: Amazon's dearest live size — the owner's floor, shown, never obeyed (CLAUDE.md); amber "under it" when the box is.
+No Amazon line: removed with the Shopify-never-under-Amazon floor (owner, 2026-12-09).
 
 SET   = POST /pricing-apply (W1) with the chosen review date, note "Shopify card"; the response says whether Shopify took it and which
         size prices it ended.
@@ -357,7 +357,6 @@ function Card({ row, all, reason, n, of, busy, done, review, onReview, showSizes
   const count = (k: Side) => sides.filter((x) => x === k).length;
   const ownPrices = sizes.filter((s) => s.own_price !== null);
   const ending = valid ? ownPrices.filter((s) => price <= (s.own_price as number) + 0.005) : [];
-  const amz = card?.amazon_highest ?? null;
 
   const reviewChips = [...REVIEW_PERIODS.map((d) => ({ days: d, label: `${d}d`, title: `Review in ${d} days` })),
     { days: SEASON.days, label: SEASON.label, title: SEASON.title }];
@@ -469,16 +468,6 @@ function Card({ row, all, reason, n, of, busy, done, review, onReview, showSizes
             </tbody>
           </table>
         )}
-        {/* AMAZON — the dearest live size, shown, never obeyed. */}
-        <div className="flex flex-wrap items-baseline gap-x-2">
-          {/* Pressing "Amazon" or its price fills the box with it (owner, 2026-11-17) — only fills; Set still writes. */}
-          {amz !== null
-            ? <button type="button" onClick={() => setPriceStr(amz.toFixed(2))} className="w-16 shrink-0 text-left text-slate-500 hover:text-brand-700 hover:underline" title="Put Amazon's dearest live size in the price box">Amazon</button>
-            : <span className="w-16 shrink-0 text-slate-500">Amazon</span>}
-          {amz !== null
-            ? <span>dearest live size <button type="button" onClick={() => setPriceStr(amz.toFixed(2))} className="font-bold tabular-nums text-slate-900 hover:text-brand-700 hover:underline" title="Put this price in the price box">{money(amz)}</button>{valid && price < amz - 0.005 && <span className="text-amber-700"> · under it</span>}</span>
-            : <span className="text-slate-500">no size live</span>}
-        </div>
         {/* SIZE PRICES — always shown when there is one (decision 4). */}
         {ownPrices.length > 0 && (
           <div className="flex flex-wrap items-baseline gap-x-2">

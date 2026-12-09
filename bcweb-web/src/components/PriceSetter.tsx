@@ -245,16 +245,6 @@ export default function PriceSetter({ header, sizes, applying, onApply, onPark, 
         >
           RRP
         </button>
-        {/* Match Amazon's HIGHEST live size (owner, 2026-10-11) — the floor Shopify vs Amazon works to (Shopify never under Amazon's
-            dearest live size). Like Reset to RRP it only fills the box; nothing is written until Apply. Hidden when no size is live. */}
-        {header.amazon_highest !== null && (
-          <button
-            onClick={() => setPriceStr(header.amazon_highest!.toFixed(2))}
-            className="rounded-md border border-slate-300 px-2.5 py-2 text-sm text-slate-600 hover:bg-slate-50"
-          >
-            Amazon high
-          </button>
-        )}
         {/* Reset — puts the box back to the current (saved) price, undoing any nudges or fills before Apply. */}
         <button
           onClick={() => setPriceStr(now !== null ? now.toFixed(2) : '')}
