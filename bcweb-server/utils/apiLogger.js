@@ -23,6 +23,10 @@ function apiLogger(req, res, next) {
     // req.user is populated by verifyToken for authenticated routes; undefined for /login and /health.
     const who = req.user ? `user#${req.user.id}` : 'anon';
     const code = body && body.return_code ? body.return_code : 'NO_RETURN_CODE';
+    // eBay sends every account closure on eBay to every app (~1,600 a day) and almost none are our buyers, so a SUCCESS here
+    // drowned the real traffic (owner, 2026-12-09). Only that one line is skipped: anything else from that route is still logged,
+    // and the route itself logs any orders it clears.
+    if (req.baseUrl === '/ebay-account-deletion' && code === 'SUCCESS') return originalJson(body);
     logger.info(`[api] ${req.method} ${req.originalUrl} ${who} -> ${code} (${ms}ms)`);
     return originalJson(body);
   };
