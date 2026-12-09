@@ -12,7 +12,7 @@ Purpose: Turn an arbitrary origin path into a readable back-link label, for when
 // /analytics/slow-sizes is RANGE on screen (2026-11-06 — owner: "lose its 'slow movers' name"; Daily's Range figure opens it); its two
 // lists are named by their box (?band=), so a back link says where it goes.
 const RENAMED: Record<string, string> = {
-  '/segments': 'Portfolio', '/analytics/stock-sales': 'Slow movers', '/amz-loaded': 'AMZ loaded',
+  '/segments': 'Portfolio', '/pricing/vs-amazon': 'Shopify vs Amazon', '/analytics/stock-sales': 'Slow movers', '/amz-loaded': 'AMZ loaded',
   '/ebay': 'eBay listings', '/analytics/slow-sizes': 'Range', '/analytics/deep-sizes': 'Deep sellers', '/prospects/size-gaps': 'Size gaps',
   // /amz is the AMAZON PRICING home and /amz/buybox the Buy Box table since 2026-11-13 (docs/amz-buybox/PLAN.md decisions 23–25).
   '/amz': 'Amazon Pricing', '/amz/buybox': 'Sizes at Amazon', '/amz/buybox/deck': 'Pricing',

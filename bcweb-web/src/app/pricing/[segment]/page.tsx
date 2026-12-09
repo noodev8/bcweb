@@ -39,7 +39,7 @@ there) — deliberately no tab or tile on Repricing (owner: don't disturb naviga
 
 ?by=all (2026-10-26) — SHOPIFY PRICING'S HOME (/pricing redirects to /pricing/all?by=all; owner: "shouldn't go off segments — just be
 a list of all, with a due and not due toggle"): every in-stock Shopify style PLUS every style on a Repricing status list (0-stock too, 2026-10-28), one unsplit list from GET /pricing-all-list, same table,
-Due switch, drill and bulk bar. No back link (it IS the home); Price cards and Find sit top right.
+Due switch, drill and bulk bar. No back link (it IS the home); Price cards, Find and Shopify vs Amazon sit top right.
 
 List size: these are the WHOLE qualifying lists, not a top-10 shortlist — the count IS the work in front of you, and it goes down as you
 clear it. The server still caps each response (utils/listLimit.js, default 100) purely so a pathological segment can't flood the
@@ -51,7 +51,7 @@ import { Suspense, useMemo, useState } from 'react';
 import { SortableTh, useTableSort } from '@/components/SortableTh';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { MagnifyingGlassIcon, RectangleStackIcon } from '@heroicons/react/24/outline';
+import { MagnifyingGlassIcon, RectangleStackIcon, ScaleIcon } from '@heroicons/react/24/outline';
 import AppShell from '@/components/AppShell';
 import BulkActionBar, { Nudge, BulkTone } from '@/components/BulkActionBar';
 import ListViewControls, { ListView, parseListView, fmtReviewDate } from '@/components/ListViewControls';
@@ -420,7 +420,7 @@ function SegmentContent() {
       backHref={isAll && !searchParams.get('from') ? undefined : backHref}
       backLabel={backLabel}
       crumb={<PricingCrumb name={isAll ? 'All' : isSitting ? SITTING_LABEL : segment} channel="shopify" note={bar ? `status · ${barLabel(bar)}` : GROUP_SUBTITLE[by]} />}
-      // The old home's entry (Find), now on the home list itself — and the PRICE CARDS (owner, 2026-11-15,
+      // The old home's two entries (Find, Shopify vs Amazon), now on the home list itself — and the PRICE CARDS (owner, 2026-11-15,
       // docs/shopify-cards/PLAN.md decision 1): the same styles one card at a time, carrying the Due switch and this list's URL for Back.
       headerRight={isAll ? (
         <div className="flex gap-2">
@@ -430,6 +430,9 @@ function SegmentContent() {
           </Link>
           <Link href="/pricing/find" className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:border-brand-500">
             <MagnifyingGlassIcon className="h-4 w-4 text-slate-400" /> Find
+          </Link>
+          <Link href="/pricing/vs-amazon" className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm hover:border-brand-500">
+            <ScaleIcon className="h-4 w-4 text-slate-400" /> Shopify vs Amazon
           </Link>
         </div>
       ) : undefined}

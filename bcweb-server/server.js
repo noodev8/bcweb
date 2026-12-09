@@ -131,6 +131,8 @@ app.use('/amz-status-list', require('./routes/amz-status-list'));               
 app.use('/pricing-drill', require('./routes/pricing-drill'));
 app.use('/pricing-find', require('./routes/pricing-find'));
 app.use('/pricing-apply', require('./routes/pricing-apply'));
+app.use('/pricing-vs-amazon', require('./routes/pricing-vs-amazon'));             // GET: Shopify style price vs Amazon's dearest in-stock size
+app.use('/pricing-vs-amazon-match', require('./routes/pricing-vs-amazon-match')); // POST: set Shopify to Amazon, or Amazon to Shopify (one style)
 app.use('/pricing-match-toggle', require('./routes/pricing-match-toggle')); // turn Shopify "match Amazon price" autopilot on/off for a style
 app.use('/pricing-park', require('./routes/pricing-park'));
 app.use('/pricing-size-price-set', require('./routes/pricing-size-price-set'));     // a size's own Shopify price (utils/sizePrice.js)

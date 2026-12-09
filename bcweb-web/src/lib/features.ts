@@ -55,3 +55,11 @@ export const SKU_HEALTH = false;
  * REMOVE THE CODE if Overstock hasn't come back by 2027-03-06 (owner asked to be reminded — CLAUDE.md "Removed on purpose").
  */
 export const OVERSTOCK_UI = false;
+
+/*
+ * Shopify vs Amazon — the "Set Amazon to £Y" button, HIDDEN 2026-12-09 (owner: "just allow Shopify price changes … lining them up with
+ * what we are doing on Amazon elsewhere"). Amazon is priced on its own cards; this screen brings Shopify in line with them, so a press
+ * here that moves Amazon would go the wrong way. With this false only "Set Shopify to £X" shows. Kept: the button, and the server's
+ * side 'amazon' (routes/pricing-vs-amazon-match.js — every Amazon size of the style, in stock or not). Set true to bring it back.
+ */
+export const VS_AMAZON_SET_AMAZON = false;

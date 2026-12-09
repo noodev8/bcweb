@@ -133,6 +133,7 @@ const GROUPS: Group[] = [
       { title: 'Shopify Pricing', subtitle: 'Every style, one list', description: 'Every Shopify style in stock with its price and review date — Due on or off — and the price cards.', href: '/pricing', icon: TagIcon },
       // Style price (owner, 2026-11-18): one style, every size, every channel — set one price, adjust any cell, commit once.
       { title: 'Style price', subtitle: 'One style, every channel', description: 'Find a style, set one price on Shopify, Amazon and eBay, adjust any size, then send.', href: '/pricing/style-price', icon: CurrencyPoundIcon },
+      { title: 'Shopify vs Amazon', subtitle: 'Find the prices that differ', description: 'Shopify’s price against Amazon’s dearest size in stock — higher, lower or the same — and match one side to the other.', href: '/pricing/vs-amazon', icon: ScaleIcon },
       { title: 'Collections', subtitle: 'Shopify collection tags', description: 'Put styles in Shopify collections, or take them out — up to 3 per style.', href: '/collections', icon: RectangleStackIcon },
       { title: 'Price Changes', subtitle: 'Recent moves, and what shifted', description: 'The latest price moves across Shopify & Amazon — before → after, who & when, and units sold since.', href: '/analytics/price-changes', icon: ArrowsRightLeftIcon },
     ],

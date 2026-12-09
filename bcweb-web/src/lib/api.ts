@@ -1223,6 +1223,34 @@ export function findProducts(term: string) {
   return request<FindRow[]>({ url: '/pricing-find', method: 'GET', params: { term } }, (b) => b.results || []);
 }
 
+// Shopify vs Amazon (/pricing/vs-amazon, rebuilt 2026-12-09 — rules in server utils/shopifyAmazonMatch.js): every style live on Shopify
+// with a size in stock at Amazon; Shopify's style price against Amazon's DEAREST in-stock size, to the penny.
+export type VsAmazonCompare = 'higher' | 'lower' | 'same';
+export interface VsAmazonSize { code: string; size: string; price: number; live: number; }
+export interface VsAmazonRow {
+  groupid: string; title: string | null; segment: string | null; supplier: string | null; codes: string | null;
+  shopify_price: number | null; amazon_top: number | null;
+  amazon_single: boolean;            // every in-stock Amazon size at one price — only then is "Set Amazon to" offered
+  compare: VsAmazonCompare | null;   // Shopify higher / lower / same as amazon_top
+  shp_30d: number; amz_30d: number;
+  sizes: VsAmazonSize[];             // in-stock Amazon sizes only
+}
+export function getVsAmazon() {
+  return request<VsAmazonRow[]>({ url: '/pricing-vs-amazon', method: 'GET' }, (b) => b.rows || []);
+}
+// One press: side 'shopify' = set Shopify to Amazon's dearest in-stock size; 'amazon' = set every Amazon size (in stock or not) to Shopify's.
+// The server re-reads the style and picks the price itself.
+export interface VsAmazonMatchData {
+  groupid: string; side: 'shopify' | 'amazon'; price: number; warnings: string[];
+  shopify?: { pushed: boolean; message?: string } | null;
+  amazon?: { sent: number; failed: { size: string; message: string }[]; skipped: string | null };
+}
+export function matchVsAmazon(groupid: string, side: 'shopify' | 'amazon') {
+  return request<VsAmazonMatchData>({ url: '/pricing-vs-amazon-match', method: 'POST', data: { groupid, side } }, (b) => ({
+    groupid: b.groupid, side: b.side, price: Number(b.price), warnings: b.warnings || [], shopify: b.shopify ?? null, amazon: b.amazon,
+  }));
+}
+
 // Drill report: recent Shopify price changes for a style (audit log). Lazy — called when the "Price history" section is opened.
 export function getPriceHistory(groupid: string, limit?: number) {
   return request<PriceHistoryData>(
