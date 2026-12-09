@@ -444,9 +444,6 @@ function NewAdditionsPageInner() {
     return c;
   }, [bandGroups]);
 
-  // THE ORDER: NEWEST ADDED AT THE TOP by default (owner, 2026-11-05: "Sort by newest added at the top" — added = the style's earliest
-  // first Goods In arrival among its new sizes), and EVERY COLUMN SORTS (owner, same day: "Apply a sort on columns"). A row with
-  // nothing to sort on (not on Shopify: no price; no Amazon price) goes last either way. Ties: newest first.
   // THE SHARED SEARCH on the style view (header, SHARED CONTROLS): the group id, or a new size's code or name, holds the text.
   const styleMatch = useCallback((g: StyleGroup) => {
     const t = search.trim().toLowerCase();
