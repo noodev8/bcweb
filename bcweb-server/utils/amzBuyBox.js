@@ -496,4 +496,4 @@ async function readScreen(db) {
   return { rows: out, counts, headline, last_all: lastAll.rows[0] || null, last_run: lastAny.rows[0] || null, running: running.rows[0] || null };
 }
 
-module.exports = { LOST_PARTS, lostPart, countsForHeadline, GROUPS, KEEP_MONTHS, sizesToRead, startRun, executeRun, readAmazon, summarise, saveReadings, classify, readScreen, fashionRank, readRanks };
+module.exports = { AMAZON_RETAIL_UK, LOST_PARTS, lostPart, countsForHeadline, GROUPS, KEEP_MONTHS, sizesToRead, startRun, executeRun, readAmazon, summarise, saveReadings, classify, readScreen, fashionRank, readRanks };

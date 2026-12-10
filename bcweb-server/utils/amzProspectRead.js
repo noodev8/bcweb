@@ -15,7 +15,10 @@ Exports:
   IMAGES_DATA                CATALOG_DATA + images — only Search Amazon asks for the picture (owner, 2026-12-10: "just for the search")
   readItem(item)             -> { asin, parent, title, brand, size, colour, model, part, rank, group_rank, image } from a catalog item
                                 image = the MAIN photo's URL (null when the call didn't ask for images, or the listing has none)
-  readOffers(summary)        -> { buybox, lowest, fba, fbm } from getItemOffers' Summary (no Summary -> all null)
+  readOffers(summary, offers) -> { buybox, lowest, fba, fbm, amazon, amazon_buybox } from getItemOffers' Summary (no Summary -> all
+                                null) and its Offers list. AMAZON (owner, 2026-12-10: "show when amz sells it themselves") = Amazon.co.uk
+                                itself (utils/amzBuyBox.js → AMAZON_RETAIL_UK, the Buy Box screen's own test) is one of the sellers;
+                                amazon_buybox = it holds the Buy Box. null when the Offers list wasn't passed. Offers is Amazon's top 20.
   sellersText(o)             -> '1 FBA · 3 FBM' | '' — how a check stores sellers
   rankText(n)                -> '865,412' — how a check stores the rank
   readOne(asin)              -> { item, offers } | throws — one listing, both calls (the line's button)
@@ -23,6 +26,7 @@ Exports:
 */
 
 const sp = require('./amzSpApi');
+const { AMAZON_RETAIL_UK } = require('./amzBuyBox');
 
 const CATALOG_DATA = 'summaries,salesRanks,attributes,relationships';
 const IMAGES_DATA = `${CATALOG_DATA},images`;
@@ -56,15 +60,20 @@ function readItem(it) {
   };
 }
 
-function readOffers(sum) {
-  if (!sum) return { buybox: null, lowest: null, fba: null, fbm: null };
+function readOffers(sum, offers) {
+  if (!sum) return { buybox: null, lowest: null, fba: null, fbm: null, amazon: null, amazon_buybox: null };
+  // Amazon often lists TWO offers on one size (seen 2026-12-10 on Skechers: one holding the Buy Box, one not) — either counts.
+  const amz = Array.isArray(offers) ? offers.filter((o) => o.SellerId === AMAZON_RETAIL_UK) : null;
   // No offers at all = 0 / 0 (a dead listing), not null.
   const count = (ch) => (sum.NumberOfOffers || []).filter((o) => o.condition === 'new' && o.fulfillmentChannel === ch)
     .reduce((n, o) => n + (o.OfferCount || 0), 0);
   const buybox = amount(first((sum.BuyBoxPrices || []).filter((b) => String(b.condition).toLowerCase() === 'new'))?.LandedPrice)
     ?? amount(first(sum.BuyBoxPrices)?.LandedPrice);
   const lows = (sum.LowestPrices || []).map((l) => amount(l.LandedPrice)).filter((n) => n !== null);
-  return { buybox, lowest: lows.length ? Math.min(...lows) : null, fba: count('Amazon'), fbm: count('Merchant') };
+  return {
+    buybox, lowest: lows.length ? Math.min(...lows) : null, fba: count('Amazon'), fbm: count('Merchant'),
+    amazon: amz ? amz.length > 0 : null, amazon_buybox: amz ? amz.some((o) => o.IsBuyBoxWinner) : null,
+  };
 }
 
 const sellersText = (o) => (o.fba === null || o.fba === undefined ? '' : `${o.fba} FBA · ${o.fbm} FBM`);

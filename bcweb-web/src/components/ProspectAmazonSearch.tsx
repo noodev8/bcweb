@@ -26,6 +26,9 @@ Purpose: The search the team did by hand on Amazon ("Lunar boots women" → open
          PICTURE (owner, 2026-12-10: "add a little image of the product from amz … just for the search amz results for now") — the
          best-ranked size's MAIN photo (else any size's), a 48 px thumbnail left of the title. A plain <img> straight from Amazon's
          image server, not next/image: the optimiser is billed per image on Vercel and Amazon already serves a small one.
+         AMAZON SELLS (owner, 2026-12-10: "show when amz sells it themselves") — a red badge on the style row when Amazon.co.uk itself
+         sells any of its sizes (the tooltip says how many, and on how many it holds the Buy Box — hard to win against); in the size
+         table, "Amazon" beside the sellers (bold = it holds the Buy Box). A flag only — nothing is hidden or cut for it.
          Fetched on the Search / More click (an event, not an effect).
 =======================================================================================================================================
 */
@@ -179,6 +182,8 @@ function GroupRow({ g, open, onToggle, onAdd, onCut }: {
   const sup = g.sizes.find((i) => i.supplier)?.supplier ?? null;
   const roc = b.return_on_cost ?? g.sizes.find((i) => i.return_on_cost)?.return_on_cost ?? null;
   const image = b.image ?? g.sizes.find((i) => i.image)?.image ?? null;
+  const amzSizes = g.sizes.filter((i) => i.amazon).length;
+  const amzBuyBox = g.sizes.filter((i) => i.amazon_buybox).length;
 
   function add() {
     const price = b.buybox ?? b.lowest;
@@ -212,6 +217,12 @@ function GroupRow({ g, open, onToggle, onAdd, onCut }: {
               ) : <span>No rank</span>}
               {lo !== null && <span className="tabular-nums text-slate-700">{lo === hi ? money(lo) : `${money(lo)}–${money(hi)}`}</span>}
               {b.fba !== null && <span title="Sellers on the best-ranked size">{sellers(b)}</span>}
+              {amzSizes > 0 && (
+                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[11px] font-semibold text-rose-800"
+                  title={`Amazon itself sells ${amzSizes} of the ${g.sizes.length} sizes here${amzBuyBox ? ` and holds the Buy Box on ${amzBuyBox}` : ''} — hard to win against`}>
+                  AMAZON SELLS
+                </span>
+              )}
               {have && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800" title={`We already have it on Amazon as ${have}`}>DUPLICATE</span>}
               {listed && (
                 <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-semibold text-sky-800" title={`“${listed.name}”`}>
@@ -258,7 +269,15 @@ function GroupRow({ g, open, onToggle, onAdd, onCut }: {
                 <td className="py-1 pr-4 text-right tabular-nums" title={i.buybox === null && i.lowest !== null ? 'No Buy Box — the lowest offer' : undefined}>
                   {i.buybox !== null ? money(i.buybox) : i.lowest !== null ? <span className="text-slate-400">{money(i.lowest)}</span> : '—'}
                 </td>
-                <td className="py-1 pr-4">{sellers(i)}</td>
+                <td className="py-1 pr-4">
+                  {sellers(i)}
+                  {i.amazon && (
+                    <span className={'ml-1.5 text-rose-700 ' + (i.amazon_buybox ? 'font-semibold' : '')}
+                      title={i.amazon_buybox ? 'Amazon itself sells this size and holds the Buy Box' : 'Amazon itself sells this size'}>
+                      Amazon
+                    </span>
+                  )}
+                </td>
                 <td className="py-1 pr-4">
                   <a href={`https://www.amazon.co.uk/dp/${i.asin}`} target="_blank" rel="noopener noreferrer" className="font-mono text-slate-500 hover:underline">{i.asin}</a>
                 </td>

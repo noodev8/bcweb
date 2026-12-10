@@ -10,7 +10,8 @@ Purpose: The Prospects "Search Amazon" panel (owner, 2026-11-27: "is there a qui
            - Catalog Items searchCatalogItems: the listings (each is ONE SIZE — a child ASIN — with its parent), title, brand, size,
              colour and the sales rank in its category (and the broad group's), and the MAIN photo (owner, 2026-12-10 — a thumbnail
              on each row; asked for here only, not by Check on Amazon or the Rieker scan)
-           - Product Pricing getItemOffers, batched: Buy Box price (or the lowest offer if no Buy Box) and the sellers, FBA / FBM
+           - Product Pricing getItemOffers, batched: Buy Box price (or the lowest offer if no Buy Box) and the sellers, FBA / FBM,
+             and whether AMAZON ITSELF sells the size and holds its Buy Box (owner, 2026-12-10 — a find Amazon sells is hard to win)
            - "on our list / ours already": prospect + amzfeed by ASIN (the same two checks as prospect-asin-check)
            - supplier stock: utils/supplierStock.js — a Rieker-group code found in the listing, matched to the Rieker stock list
              (cost, sizes in stock). Lunar's GRS sends no list, so Lunar finds have none.
@@ -42,6 +43,7 @@ Success Response:
       "image": "https://m.media-amazon.com/images/I/31uw6DQOdXL.jpg" | null,   // the MAIN photo, ~500 px
       "rank": { "category": "Women's Boots", "rank": 619 } | null, "group_rank": { "category": "Fashion", "rank": 58211 } | null,
       "buybox": 53.46 | null, "lowest": 53.46 | null, "fba": 1, "fbm": 3,     // fba/fbm null when offers weren't read
+      "amazon": true | null, "amazon_buybox": false | null,                   // Amazon.co.uk sells it / holds the Buy Box; null = unread
       "have": "LUN-PARLOUR-BURG" | null,                                       // ours already (amzfeed groupid)
       "listed": { "id": 4, "name": "…", "archived": false } | null,             // on the Prospects list (line or a check's ASIN)
       "supplier": { "colour_sure": true, "styles": [ { "supplier": "rieker", "style": "44650-02", "season": "…", "cost": 30.05,
@@ -118,14 +120,15 @@ router.get('/', async (req, res) => {
     const offerBy = new Map();
     for (const r of offers?.responses || []) {
       const p = r.body?.payload;
-      if (p?.ASIN) offerBy.set(p.ASIN, p.Summary || {});
+      if (p?.ASIN) offerBy.set(p.ASIN, p);
     }
     const haveBy = new Map(have.rows.map((r) => [r.asin, r.groupid]));
     const listedBy = new Map(listed.rows.map((r) => [r.asin, { id: r.id, name: r.name, archived: r.archived }]));
 
     const hide = new Set(items.filter((it) => supplierStock.surelyCantGet(it, supplier.has(it.asin), lists)).map((it) => it.asin));
     for (const it of items) {
-      Object.assign(it, readOffers(offerBy.get(it.asin)));
+      const p = offerBy.get(it.asin);
+      Object.assign(it, readOffers(p ? p.Summary || {} : undefined, p?.Offers));
       it.have = haveBy.get(it.asin) ?? null;
       it.listed = listedBy.get(it.asin) ?? null;
       it.supplier = supplier.get(it.asin) ?? null;

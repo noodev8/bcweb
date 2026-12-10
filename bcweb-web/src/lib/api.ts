@@ -5466,6 +5466,7 @@ export interface AmazonSearchItem {
   group_rank: { category: string; rank: number } | null;    // the broad group ("Fashion")
   buybox: number | null; lowest: number | null;
   fba: number | null; fbm: number | null;                    // null = offers not read
+  amazon: boolean | null; amazon_buybox: boolean | null;     // Amazon itself sells the size / holds its Buy Box; null = not read
   have: string | null;                                       // ours already — the amzfeed groupid
   listed: { id: number; name: string; archived: boolean } | null;
   supplier: { colour_sure: boolean; styles: SupplierStyle[] } | null;
