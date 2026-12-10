@@ -14,6 +14,11 @@ HOW (checked against Amazon's real replies on 2026-11-11 — scripts/amz-price-p
   Sale price and a B2B entry stay exactly as they are. Amazon answers ACCEPTED (live within minutes) or INVALID with its reason, e.g.
   "Your Price 47 is not ≤ Maximum Seller Allowed Price 45" (536 of 652 listings carry a min / max; the old file wrote max = RRP).
 
+MIN PRICE (owner, 2026-12-10 — "nothing blocks a price"): a price UNDER the listing's minimum seller price was refused ("A 'Minimum Seller
+  Allowed Price' value '10.' is not less than or equal to 'Your Price' value '9.'") and retried forever. Now the push lowers that min to
+  the new price in the same patch (checked VALID in VALIDATION_PREVIEW, 2026-12-10). A price at or above the min leaves the min as it is,
+  so listings never priced low keep it as a safety net. The B2B entry and the max are not touched.
+
 SENT = the rows are stamped uploaded_at = now(), uploaded_by = who (the same stamp "I've uploaded" made — every older pending row of that
 SKU too), so they leave the basket, AND amzfeed.amzprice is set to the sent price (owner, 2026-11-11 — the screens show it at once, not
 after the nightly report). The nightly FBA Inventory report then finds amzfeed already matching Amazon and logs nothing
@@ -49,7 +54,13 @@ async function pendingRows(codes) {
   return res.rows.map((r) => ({ id: r.id, code: r.code, amzSku: r.amz_sku, price: Math.round(Number(r.new_price) * 100) / 100 }));
 }
 
-/** One SKU: read the offer, replace only our_price. Returns { ok, message }. */
+/** The min seller price lowered to the new price when the price is under it (header: MIN PRICE), else nothing — the min stays as is. */
+function minFor(offer, price) {
+  const min = Number((((offer.minimum_seller_allowed_price || [])[0] || {}).schedule || [])[0]?.value_with_tax);
+  return min > price + 0.005 ? { minimum_seller_allowed_price: [{ schedule: [{ value_with_tax: price }] }] } : {};
+}
+
+/** One SKU: read the offer, replace our_price (and the min, when the price is under it). Returns { ok, message }. */
 async function sendOne(row) {
   if (!row.amzSku) return { ok: false, message: 'No Amazon SKU for this size' };
   const mkt = sp.marketplaceId();
@@ -62,7 +73,7 @@ async function sendOne(row) {
     const consumer = offers.find((o) => !o.audience || o.audience === 'ALL');
     const ourPrice = [{ schedule: [{ value_with_tax: row.price }] }];
     const value = consumer
-      ? offers.map((o) => (o === consumer ? { ...o, our_price: ourPrice } : o))
+      ? offers.map((o) => (o === consumer ? { ...o, our_price: ourPrice, ...minFor(o, row.price) } : o))
       : [...offers, { marketplace_id: mkt, currency: 'GBP', audience: 'ALL', our_price: ourPrice }];
     const res = await sp.spPatch(path, { productType, patches: [{ op: 'replace', path: '/attributes/purchasable_offer', value }] },
       { marketplaceIds: mkt });
