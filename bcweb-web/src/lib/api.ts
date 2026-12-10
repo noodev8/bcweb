@@ -5461,6 +5461,7 @@ export interface SupplierStyle {
 }
 export interface AmazonSearchItem {
   asin: string; parent: string | null; title: string; brand: string | null; size: string | null; colour: string | null;
+  image: string | null;                                      // Amazon's MAIN photo (~500 px), for the row's thumbnail
   rank: { category: string; rank: number } | null;          // its own category ("Women's Boots")
   group_rank: { category: string; rank: number } | null;    // the broad group ("Fashion")
   buybox: number | null; lowest: number | null;

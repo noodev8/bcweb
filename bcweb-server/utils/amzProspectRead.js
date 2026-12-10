@@ -12,7 +12,9 @@ Purpose: One reading of rank / price / sellers for the Prospects screen, shared 
 =======================================================================================================================================
 Exports:
   CATALOG_DATA               the includedData a catalog call needs for readItem
-  readItem(item)             -> { asin, parent, title, brand, size, colour, model, part, rank, group_rank } from a catalog item
+  IMAGES_DATA                CATALOG_DATA + images — only Search Amazon asks for the picture (owner, 2026-12-10: "just for the search")
+  readItem(item)             -> { asin, parent, title, brand, size, colour, model, part, rank, group_rank, image } from a catalog item
+                                image = the MAIN photo's URL (null when the call didn't ask for images, or the listing has none)
   readOffers(summary)        -> { buybox, lowest, fba, fbm } from getItemOffers' Summary (no Summary -> all null)
   sellersText(o)             -> '1 FBA · 3 FBM' | '' — how a check stores sellers
   rankText(n)                -> '865,412' — how a check stores the rank
@@ -23,10 +25,20 @@ Exports:
 const sp = require('./amzSpApi');
 
 const CATALOG_DATA = 'summaries,salesRanks,attributes,relationships';
+const IMAGES_DATA = `${CATALOG_DATA},images`;
 
 const first = (a) => (Array.isArray(a) && a.length ? a[0] : null);
 const val = (attr) => first(attr)?.value ?? null;
 const amount = (p) => (p && Number.isFinite(Number(p.Amount)) ? Number(p.Amount) : null);
+
+// THE MAIN PHOTO. Amazon sends each photo at three sizes (seen 2026-12-10: 2000, 500 and 75 px, the 75 one a ._SL75_ link). The
+// screen shows a ~48 px thumbnail, so the smallest MAIN at least 96 px wide (sharp on a high-DPI screen) — else the largest there is.
+function mainImage(it) {
+  const mains = (first(it.images)?.images || []).filter((m) => m.variant === 'MAIN' && m.link);
+  if (!mains.length) return null;
+  const bySize = [...mains].sort((a, b) => (a.width || 0) - (b.width || 0));
+  return (bySize.find((m) => (m.width || 0) >= 96) || bySize[bySize.length - 1]).link;
+}
 
 function readItem(it) {
   const s = first(it.summaries) || {};
@@ -40,6 +52,7 @@ function readItem(it) {
     model: s.modelNumber || val(a.model_number), part: val(a.part_number),
     rank: cls ? { category: cls.title, rank: cls.rank } : null,
     group_rank: grp ? { category: grp.title, rank: grp.rank } : null,
+    image: mainImage(it),
   };
 }
 
@@ -68,4 +81,4 @@ async function readOne(asin) {
   return { item: readItem(it), offers };
 }
 
-module.exports = { CATALOG_DATA, readItem, readOffers, sellersText, rankText, readOne };
+module.exports = { CATALOG_DATA, IMAGES_DATA, readItem, readOffers, sellersText, rankText, readOne };

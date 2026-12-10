@@ -8,7 +8,8 @@ Purpose: The Prospects "Search Amazon" panel (owner, 2026-11-27: "is there a qui
          sellers off each page by hand. This answers one search page in one go, from Amazon's own Selling Partner API (the official API,
          not scraping — utils/amzSpApi.js):
            - Catalog Items searchCatalogItems: the listings (each is ONE SIZE — a child ASIN — with its parent), title, brand, size,
-             colour and the sales rank in its category (and the broad group's)
+             colour and the sales rank in its category (and the broad group's), and the MAIN photo (owner, 2026-12-10 — a thumbnail
+             on each row; asked for here only, not by Check on Amazon or the Rieker scan)
            - Product Pricing getItemOffers, batched: Buy Box price (or the lowest offer if no Buy Box) and the sellers, FBA / FBM
            - "on our list / ours already": prospect + amzfeed by ASIN (the same two checks as prospect-asin-check)
            - supplier stock: utils/supplierStock.js — a Rieker-group code found in the listing, matched to the Rieker stock list
@@ -38,6 +39,7 @@ Success Response:
   "supplier_lists": { "rieker": "2026-11-27" },   // the loaded supplier lists and their dates
   "items": [
     { "asin": "B0DFMKV8KN", "parent": "B0DFMXXXXX" | null, "title": "…", "brand": "Lunar", "size": "4 UK", "colour": "Burgundy",
+      "image": "https://m.media-amazon.com/images/I/31uw6DQOdXL.jpg" | null,   // the MAIN photo, ~500 px
       "rank": { "category": "Women's Boots", "rank": 619 } | null, "group_rank": { "category": "Fashion", "rank": 58211 } | null,
       "buybox": 53.46 | null, "lowest": 53.46 | null, "fba": 1, "fbm": 3,     // fba/fbm null when offers weren't read
       "have": "LUN-PARLOUR-BURG" | null,                                       // ours already (amzfeed groupid)
@@ -63,7 +65,7 @@ const { verifyToken } = require('../middleware/verifyToken');
 const sp = require('../utils/amzSpApi');
 const supplierStock = require('../utils/supplierStock');
 const { returnOnCost } = require('../utils/prospect');
-const { CATALOG_DATA, readItem, readOffers } = require('../utils/amzProspectRead');
+const { IMAGES_DATA, readItem, readOffers } = require('../utils/amzProspectRead');
 const logger = require('../utils/logger');
 
 router.use(verifyToken);
@@ -83,7 +85,7 @@ router.get('/', async (req, res) => {
     try {
       found = await sp.spGet('/catalog/2022-04-01/items', {
         marketplaceIds: mkt, keywords: q, brandNames: brand || undefined, pageToken: nextToken || undefined,
-        includedData: CATALOG_DATA, pageSize: PAGE,
+        includedData: IMAGES_DATA, pageSize: PAGE,
       });
     } catch (err) {
       return res.json({ return_code: 'AMAZON_ERROR', message: err.message });

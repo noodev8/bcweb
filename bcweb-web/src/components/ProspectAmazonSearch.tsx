@@ -23,6 +23,9 @@ Purpose: The search the team did by hand on Amazon ("Lunar boots women" → open
          CUT (owner, 2026-11-27: a Lunar search came back with Clarks on top — "a short cut at least to get them out of my way"): × on a
          row takes it off THIS search, like the list's ×. Nothing saved, no count, no undo (owner: "a refresh is enough") — a new search
          or a page refresh brings every row back.
+         PICTURE (owner, 2026-12-10: "add a little image of the product from amz … just for the search amz results for now") — the
+         best-ranked size's MAIN photo (else any size's), a 48 px thumbnail left of the title. A plain <img> straight from Amazon's
+         image server, not next/image: the optimiser is billed per image on Vercel and Amazon already serves a small one.
          Fetched on the Search / More click (an event, not an effect).
 =======================================================================================================================================
 */
@@ -175,6 +178,7 @@ function GroupRow({ g, open, onToggle, onAdd, onCut }: {
   const listed = g.sizes.find((i) => i.listed)?.listed ?? null;
   const sup = g.sizes.find((i) => i.supplier)?.supplier ?? null;
   const roc = b.return_on_cost ?? g.sizes.find((i) => i.return_on_cost)?.return_on_cost ?? null;
+  const image = b.image ?? g.sizes.find((i) => i.image)?.image ?? null;
 
   function add() {
     const price = b.buybox ?? b.lowest;
@@ -192,6 +196,14 @@ function GroupRow({ g, open, onToggle, onAdd, onCut }: {
       <div className="flex items-start gap-3 px-3 py-2 text-sm">
         <button type="button" onClick={onToggle} className="flex min-w-0 flex-1 items-start gap-2 text-left">
           {open ? <ChevronDownIcon className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" /> : <ChevronRightIcon className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />}
+          {/* A fixed box, picture or not, so the titles line up. */}
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded border border-slate-200 bg-white">
+            {image && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={image} alt="" loading="lazy" className="h-full w-full object-contain"
+                onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+            )}
+          </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium text-slate-900" title={b.title}>{b.title}</span>
             <span className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
