@@ -71,7 +71,7 @@ has no API to create or send a Shopify Email campaign, so the owner pastes and s
     Refill rate (Shopify segment counts, 2026-12-04 — customers added that month still subscribed now): winter ~40–65 a month
     (Sep–Feb), summer ~160–450 (Mar–Aug). 5,863 subscribed on 2026-12-04. One send at 2.3% loses ~137 — in winter more than a
     month's sign-ups; in summer one send a month is refilled.
-    Next: **Mon 14 Dec 2026, 5pm** (pencilled — extra send: £221, 12 joined, 2 weeks), then Mon 4 Jan 2027.
+    Next: **Mon 14 Dec 2026, 5pm** (SCHEDULED by the owner 2026-12-11 — extra send: £221, 12 joined, 2 weeks), then Mon 4 Jan 2027.
     14 Dec carries a ONE-OFF Christmas delivery block (owner, 2026-12-11): same-day dispatch by 2pm until Fri 18 Dec,
     Standard 2 working days £4.50, Next day £6.50 (Royal Mail delivers Saturdays on next day). A standard for seasonal /
     delivery messages is to be agreed after this send. Subject "up to 40% off", not the script's 85% (owner wanted a
