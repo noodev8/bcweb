@@ -180,6 +180,7 @@ export interface AmazonOrderRow {
   // AMAZON RANK (2026-11-27) — the size's Fashion rank today (family figure), read for every listing by the hourly Buy Box read
   // (server utils/amzRank.js). 0 = Amazon gave none, null = not read / not on Amazon.
   amz_rank: number | null;
+  asin: string | null;    // the listing's ASIN (2026-12-11) — the detail row's link to the Amazon page; null off Amazon
   overstocked: boolean;   // THE OVERSTOCK TAG (2026-11-30) — the Stock ladder's label today, display only
 }
 // Screen-level, not per row: Amazon order lines queued from this screen that nobody has actually placed with a supplier yet
@@ -799,6 +800,7 @@ function normaliseAmazonOrderRow(r: AmazonOrderRow, onAmazon: boolean): AmazonOr
     warm_price: r.warm_price ?? null,
     no_supply: r.no_supply === true,
     amz_rank: r.amz_rank ?? null,
+    asin: r.asin ?? null,
     overstocked: r.overstocked === true,
     no_supply_since: r.no_supply_since ?? null,
     no_supply_until: r.no_supply_until ?? null,

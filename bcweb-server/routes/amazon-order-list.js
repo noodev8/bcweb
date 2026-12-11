@@ -166,6 +166,7 @@ Success Response:
       "no_supply": false, "no_supply_since": null, "no_supply_until": null, "no_supply_by": null,     // the SIZE's mark
       "on_amazon": true,
       "amz_rank": 45210 | 0 | null,          // Fashion rank today (0 = none, null = not read) — utils/amzRank.js
+      "asin": "B0DH4V8QCV" | null,          // the listing's ASIN (amzfeed) — the detail row's link to the Amazon page
       "overstocked": false },                // THE OVERSTOCK TAG (header) — the Stock ladder's label today
     ...  // profit_30d desc NULLS LAST, code as tiebreak
   ],
@@ -311,6 +312,8 @@ router.get('/', async (req, res) => {
              ${safeNumeric('sk.rrp')} AS rrp,
              NULLIF(sk.imagename, '') AS imagename,
              rk.sales_rank AS amz_rank,
+             -- The listing's ASIN, for the detail row's "Amazon page" link (owner, 2026-12-11: barcode / SKU was an extra step).
+             NULLIF(UPPER(TRIM(a.asin)), '') AS asin,
              -- "Can't get it" (utils/noSupply.js): the size's mark.
              ${noSupplySelectSql('nss')}
       FROM amzfeed a
@@ -407,6 +410,7 @@ router.get('/', async (req, res) => {
         ...noSupplyFields(r),
         on_amazon: onAmazon,
         amz_rank: r.amz_rank === null || r.amz_rank === undefined ? null : Number(r.amz_rank),
+        asin: r.asin || null,   // off-Amazon rows have none (their query doesn't select it)
         overstocked: overNow.has(r.code),   // THE OVERSTOCK TAG (header)
       };
     };

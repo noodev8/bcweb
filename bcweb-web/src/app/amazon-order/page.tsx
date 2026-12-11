@@ -2991,6 +2991,18 @@ function AmazonOrderContent() {
                               </dd>
                             </>
                           )}
+                          {/* AMAZON PAGE (owner, 2026-12-11: "go to the Amazon page itself … barcode and SKU is an extra step"): our
+                              listing's ASIN straight to amazon.co.uk. A size we don't list has none — its Get rank answer above links
+                              to the page instead. */}
+                          {r.asin && (
+                            <>
+                              <dt className="text-slate-500">Amazon page</dt>
+                              <dd>
+                                <a href={`https://www.amazon.co.uk/dp/${r.asin}`} target="_blank" rel="noopener noreferrer"
+                                  className="font-mono text-sm text-brand-700 hover:underline">{r.asin} ↗</a>
+                              </dd>
+                            </>
+                          )}
                           <dt className="text-slate-500">Amazon SKU</dt>
                           <dd className="flex items-center gap-0.5 font-mono text-slate-900">
                             {r.amz_sku || '—'}
