@@ -6,7 +6,8 @@ Purpose: "Can the supplier sell us this?" for an Amazon find on the Prospects "S
          style on a supplier's stock list (supplier_stock, migrations/20261127_supplier_stock.sql, loaded by
          scripts/supplier-stock-load.js) and returns its cost and the sizes in stock. Read only.
          Only Rieker so far (the Rieker group's Available Stock List PDF — Rieker, Remonte …). GRS (Lunar) sends no list (owner: they
-         only give barcodes for products we stock), so a Lunar find has no match and the panel says nothing about stock.
+         only give barcodes for products we stock), so a Lunar find has no match and the panel says nothing about stock. (GRS's
+         website read, 2026-12-11, holds only styles we already stock — Can't get, not Prospects.)
 
 MATCHING A RIEKER CODE (checked on the live "rieker boots women" search, 2026-11-27): the style is 5 letters/digits ('44650', 'L7132',
 'Z4994', 'D0Q52') + a 2-digit colour ('-02'). Sellers write it every which way, and not always in the same field:
@@ -33,7 +34,8 @@ Exports:
                                    worded to read a code from is NOT hidden — unknown is kept, so nothing is missed on wording.
   BRAND_SUPPLIER                which of OUR brands (skusummary.brand) each PROSPECTS list covers (Rieker only — read by Search Amazon
                                    and the supplier Amazon scan; Strive is not in it: its list holds only styles we already stock)
-  CANT_GET_BRANDS               which of OUR brands each list sets / releases Can't get on: rieker → Rieker + Remonte, strive → Strive
+  CANT_GET_BRANDS               which of OUR brands each list sets / releases Can't get on: rieker → Rieker + Remonte, strive → Strive,
+                                   grs → Lunar + Lazy Dogz (both GRS's; owner, 2026-12-11)
   estRrp(supplier, cost)        -> an ESTIMATED RRP from the list's cost, whole pounds | null (owner, 2026-11-27: "An estimate is enough
                                    here until we actually buy it and put the real figures in"). Rieker: cost × 2.34 — the steady ratio
                                    on the Rieker styles we stock (£25.90→£60, £27.95→£65, £32.10→£75, £34.20→£79.99, £36.30→£85,
@@ -54,6 +56,8 @@ Exports:
                                    the owner's Chrome — it turns away non-browser readers) and is marked 'Strive site'. Strive's codes
                                    are NOT ours, so its reader (utils/supplierStockLoad.js) matches by BARCODE and stores the list
                                    already in our terms: style = our groupid, size = our code's suffix. This function needs no change.
+                                   GRS (owner, 2026-12-11) is the same website read (grs-footwear.co.uk; Lunar + Lazy Dogz), marked
+                                   'GRS site'. GRS shows no quantities, so its sizes hold 1 = in stock — never a pair count.
 =======================================================================================================================================
 */
 
@@ -134,12 +138,15 @@ function surelyCantGet(item, matched, lists) {
   return !!supplier && !!lists[supplier] && !matched && candidates(item).length > 0;
 }
 
-const SUPPLIER_NAME = { rieker: 'Rieker list', strive: 'Strive site' };
+const SUPPLIER_NAME = { rieker: 'Rieker list', strive: 'Strive site', grs: 'GRS site' };
 
-const CANT_GET_BRANDS = { rieker: ['Rieker', 'Remonte'], strive: ['Strive'] };
+const CANT_GET_BRANDS = { rieker: ['Rieker', 'Remonte'], strive: ['Strive'], grs: ['Lunar', 'Lazy Dogz'] };
 
 // OUR supplier name (skumap.supplier / orderstatus.supplier) each list belongs to — Amazon Order's supplier bar names it.
-const LIST_SUPPLIER = { rieker: 'Rieker', strive: 'Strive' };
+const LIST_SUPPLIER = { rieker: 'Rieker', strive: 'Strive', grs: 'Lunar' };   // GRS's goods are 'Lunar' in skumap.supplier
+
+// Lists read off the supplier's WEBSITE on request (Chrome), not a PDF — the supplier bar words them "Stock checked".
+const SITE_LISTS = ['strive', 'grs'];
 
 // How fresh each list is, for the supplier bar (owner, 2026-12-11). days = London today − the list's date (the date printed on the
 // Rieker PDF; the day Strive's site was read), so the page reads no clock; time = when it was loaded, London. Dates leave SQL as text.
@@ -152,7 +159,7 @@ async function stockChecks() {
      GROUP BY supplier`);
   return rows.filter((r) => LIST_SUPPLIER[r.supplier]).map((r) => ({
     supplier: LIST_SUPPLIER[r.supplier],
-    kind: r.supplier === 'strive' ? 'site' : 'list',
+    kind: SITE_LISTS.includes(r.supplier) ? 'site' : 'list',
     list_date: r.list_date, days: Number(r.days), time: r.time,
   }));
 }

@@ -194,7 +194,7 @@ export interface AmazonSupplierOrders {
   last_placed: string | null; last_days: number | null; last_units: number;   // Amazon (ordertype 3); YYYY-MM-DD, days ago
   to_place: number; to_place_oldest_days: number | null; on_order: number;
 }
-// How fresh a supplier's stock list is (server utils/supplierStock.js → stockChecks): 'site' = Strive's website read on request,
+// How fresh a supplier's stock list is (server utils/supplierStock.js → stockChecks): 'site' = a website read on request (Strive, Lunar/GRS),
 // 'list' = the Rieker PDF. days = days since list_date (London); time = when it was loaded (London HH:MI).
 export interface AmazonSupplierStockCheck {
   supplier: string; kind: 'site' | 'list'; list_date: string; days: number; time: string | null;

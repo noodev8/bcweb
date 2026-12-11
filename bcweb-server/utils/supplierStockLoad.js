@@ -19,6 +19,11 @@ following the strive-stock skill (.claude/skills/strive-stock). Chrome's read is
   - Trade and public stock are the same on the site (owner asked; checked 2026-12-11 on all 92 products, 2,503 sizes) — no login needed.
   - Guards: fewer than half our Strive sizes found on the site, or a read over a day old, loads nothing — a broken read would
     otherwise mark every Strive size Can't get.
+GRS (owner, 2026-12-11 — "in line with Rieker and Strive") is the same website read: GRS (Lunar, Lazy Dogz) sends no list, but its trade
+shop grs-footwear.co.uk is Shopify too, read in the owner's Chrome by the grs-stock skill (.claude/skills/grs-stock), same file shape,
+same guards, same barcode match, marked 'GRS site'. The one difference: GRS shows NO quantities, public or trade (the trade grid only
+says In / Low / Last / Out of stock), so its read carries 1 for in stock and 0 for out — "pairs" for GRS means in stock, never a count.
+Public in / out matched the trade grid on the styles checked (2026-12-11).
 =======================================================================================================================================
 */
 
@@ -32,31 +37,37 @@ const { applyCantGet, CANT_GET_BRANDS } = require('./supplierStock');
 
 const PARSERS = { rieker: 'supplier-stock-rieker-parse.py' };
 const SUPPLIERS = Object.keys(PARSERS);                 // the PDF lists — what the Products & stock screen uploads
-const ALL_SUPPLIERS = [...SUPPLIERS, 'strive'];          // what the load script takes
+// The suppliers whose WEBSITE is read in Chrome (no list): the name used in messages. Their Can't get brands: supplierStock.js.
+const SITES = { strive: "Strive's site", grs: "GRS's site" };
+const ALL_SUPPLIERS = [...SUPPLIERS, ...Object.keys(SITES)];   // what the load script takes
 
-// Every live Strive size we carry, with its barcode — what Chrome looks for on Strive's site, and what its read is matched back to.
-async function striveSizes() {
+// Every live size we carry of a site supplier's brands, with its barcode — what Chrome looks for on the site, and what its read is
+// matched back to.
+async function siteSizes(supplier) {
+  const brands = CANT_GET_BRANDS[supplier];
+  if (!SITES[supplier] || !brands) throw new Error(`${supplier} is not a website supplier`);
   const { rows } = await pool.query(`
     SELECT m.groupid, m.code, SUBSTRING(m.code FROM '[^-]*$') AS size,
            NULLIF(regexp_replace(COALESCE(m.ean, ''), 'B$', ''), '') AS barcode
       FROM skumap m
       JOIN skusummary s ON s.groupid = m.groupid
      WHERE s.brand = ANY($1) AND COALESCE(m.deleted, 0) = 0
-     ORDER BY m.code`, [CANT_GET_BRANDS.strive]);
+     ORDER BY m.code`, [brands]);
   return rows;
 }
 
-// Chrome's read of strivefootwear.com → the list in OUR terms (see the header). Throws with a plain message when it can't be trusted.
-async function readStriveSite(file) {
+// Chrome's read of a supplier's website → the list in OUR terms (see the header). Throws with a plain message when it can't be trusted.
+async function readSite(supplier, file) {
+  const name = SITES[supplier];
   const site = JSON.parse(await fs.readFile(file, 'utf8'));
   const found = site.sizes || {};
   const at = new Date(site.checked_at);
-  if (Number.isNaN(at.getTime())) throw new Error('The Strive read has no checked_at time');
-  if (Date.now() - at.getTime() > 24 * 3600 * 1000) throw new Error(`The Strive read is from ${site.checked_at} — over a day old, read the site again`);
-  const ours = await striveSizes();
+  if (Number.isNaN(at.getTime())) throw new Error(`The ${name} read has no checked_at time`);
+  if (Date.now() - at.getTime() > 24 * 3600 * 1000) throw new Error(`The ${name} read is from ${site.checked_at} — over a day old, read the site again`);
+  const ours = await siteSizes(supplier);
   const onSite = ours.filter((r) => r.barcode && Object.prototype.hasOwnProperty.call(found, r.barcode));
   if (onSite.length < ours.length / 2) {
-    throw new Error(`Only ${onSite.length} of our ${ours.length} Strive sizes were found on Strive's site — nothing loaded (a bad read would mark them all Can't get)`);
+    throw new Error(`Only ${onSite.length} of our ${ours.length} sizes were found on ${name} — nothing loaded (a bad read would mark them all Can't get)`);
   }
   const byStyle = new Map();
   for (const r of ours) {
@@ -74,7 +85,7 @@ async function readStriveSite(file) {
 
 // The list → { listDate, styles: [{ style, season, cost, sizes }] }. Throws with a plain message when it can't be read.
 async function readList(supplier, pdf) {
-  if (supplier === 'strive') return readStriveSite(pdf);
+  if (SITES[supplier]) return readSite(supplier, pdf);
   if (!PARSERS[supplier]) throw new Error(`No stock list reader for ${supplier}`);
   const python = process.env.PYTHON_BIN;
   if (!python) throw new Error('PYTHON_BIN is not set in .env');
@@ -107,8 +118,8 @@ async function loadList({ supplier, pdf, apply, log = () => {} }) {
   const sizes = inStock.reduce((n, s) => n + Object.keys(s.sizes).length, 0);
   const noCost = styles.filter((s) => s.cost === null).length;
   log(`${supplier}: list of ${listDate} — ${styles.length} styles, ${inStock.length} with stock, ${sizes} sizes in stock`);
-  if (noCost && supplier !== 'strive') log(`${noCost} styles without a price`);   // Strive's read carries no prices at all
-  if (notOnSite && notOnSite.length) log(`Not on Strive's site (stock zero): ${notOnSite.join(', ')}`);
+  if (noCost && !SITES[supplier]) log(`${noCost} styles without a price`);   // a website read carries no prices at all
+  if (notOnSite && notOnSite.length) log(`Not on ${SITES[supplier]} (stock zero): ${notOnSite.join(', ')}`);
   const out = { listDate, styles: styles.length, inStock: inStock.length, sizes, noCost, applied: apply };
 
   if (!apply) {
@@ -132,4 +143,4 @@ async function loadList({ supplier, pdf, apply, log = () => {} }) {
   return { ...out, liveSizes: c.sizes, marked: c.mark.length, released: c.release.length };
 }
 
-module.exports = { loadList, readList, striveSizes, SUPPLIERS, ALL_SUPPLIERS };
+module.exports = { loadList, readList, siteSizes, SUPPLIERS, SITES, ALL_SUPPLIERS };

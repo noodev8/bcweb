@@ -22,7 +22,7 @@ the picker.
 STOCK CHECKED (owner, 2026-12-11): for a supplier whose stock BCWEB loads, a grey line after the open orders says how fresh it is —
 Can't get on its sizes is only as good as the last load. Strive: "Stock checked today 16:48", or "Stock checked 3d ago" in amber once
 it isn't today (its website is read on request, just before ordering — the cue to ask for a check). Rieker: "Stock list 9 Dec (2d)",
-the date printed on the PDF. Nothing for a supplier without a list.
+the date printed on the PDF. Nothing for a supplier without a list. Lunar (GRS's website, 2026-12-11) reads like Strive.
 
 THE PICKER: one button opens a short list (10-ish suppliers), each row with what you'd want before choosing it — SKUs on Amazon, units
 sold in 30 days (the sort), last ordered AS DAYS AGO, "3d" (owner: "replace the actual date with days last ordered", then "3d"), open lines, and what
@@ -67,7 +67,7 @@ function StockChecked({ check }: { check: AmazonSupplierStockCheck }) {
     const stale = check.days > 0;
     return (
       <span
-        title="Strive's website, read on request — ask Claude to check Strive stock. Can't get on Strive sizes follows it."
+        title={`The supplier's website, read on request — ask Claude to check ${check.supplier} stock. Can't get on its sizes follows it.`}
         className={'whitespace-nowrap ' + (stale ? 'font-medium text-amber-700' : 'text-slate-500')}
       >
         Stock checked {stale ? `${check.days}d ago` : `today${check.time ? ` ${check.time}` : ''}`}
