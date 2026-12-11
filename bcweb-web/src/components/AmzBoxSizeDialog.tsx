@@ -32,6 +32,8 @@ const FIELDS: { key: keyof BoxDims; label: string; unit: string }[] = [
 const BIRK_BOX: Partial<BoxDims> = { length: '46', width: '46', height: '33' };
 // The small carton (owner, 2026-12-08: "small box wich auto does 57, 36, 36"). Sides only, as Birk box.
 const SMALL_BOX: Partial<BoxDims> = { length: '57', width: '36', height: '36' };
+// The large carton (owner, 2026-12-11: 61, 46, 46). Sides only, as Birk box.
+const LARGE_BOX: Partial<BoxDims> = { length: '61', width: '46', height: '46' };
 
 // Set's remembered values. Browser storage: a per-person convenience (the last size YOU used), not shared state — and every access is
 // guarded because storage can be blocked or empty (private window), in which case Set simply opens blank.
@@ -92,6 +94,7 @@ export default function SizeDialog({ initial, packLabel, canPack, note, onPack, 
   }
   const onBirk = () => fill(BIRK_BOX);
   const onSmall = () => fill(SMALL_BOX);
+  const onLarge = () => fill(LARGE_BOX);
   const doPack = () => onPack(dims);
 
   const complete = dimsComplete(dims);
@@ -148,7 +151,7 @@ export default function SizeDialog({ initial, packLabel, canPack, note, onPack, 
               </label>
             ))}
           </div>
-          {/* QUICK FILL (owner, 2026-10-01). Birk box / Small box (2026-12-08) = that carton's three sides; weight is left alone because
+          {/* QUICK FILL (owner, 2026-10-01). Birk box / Small box (2026-12-08) / Large box (2026-12-11) = that carton's three sides; weight is left alone because
               it depends on what's packed. Set saves the typed size, or fills an empty one with the saved size (onSet). */}
           <div className="flex items-center gap-2">
             <button type="button" onClick={() => afterFill(onBirk)}
@@ -160,6 +163,11 @@ export default function SizeDialog({ initial, packLabel, canPack, note, onPack, 
               title={`${SMALL_BOX.length} × ${SMALL_BOX.width} × ${SMALL_BOX.height} cm — weight left for you to enter`}
               className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
               Small box
+            </button>
+            <button type="button" onClick={() => afterFill(onLarge)}
+              title={`${LARGE_BOX.length} × ${LARGE_BOX.width} × ${LARGE_BOX.height} cm — weight left for you to enter`}
+              className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              Large box
             </button>
             <button type="button" onClick={() => afterFill(onSet)}
               title="Typed a size? Set saves it. Empty size? Set fills in the saved one."

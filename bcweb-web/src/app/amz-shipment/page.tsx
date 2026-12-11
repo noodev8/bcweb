@@ -87,7 +87,8 @@ already or not, e.g. an unpacked box being edited (owner, 2026-10-20: "always lo
 its Pack button stores the box. The pop-up edits a draft: the size reaches your box only on Pack, so a Cancel keeps nothing typed.
 Your box shows no size in the header (the chip was removed, owner 2026-10-20); a stored box's size shows as text. Amazon's standard-carton limits (63.5 cm on any side,
 23 kg) are shown in it as a warning only. Two quick fills (owner, 2026-10-01): "Birk box" puts in the Birkenstock carton's sides
-(BIRK_BOX — weight left blank, it depends on the contents), and "Set" (one click, 2026-10-15) saves your box's typed size in this
+(BIRK_BOX — weight left blank, it depends on the contents; "Small box" 57 × 36 × 36 and "Large box" 61 × 46 × 46 the same way,
+2026-12-08 / 2026-12-11), and "Set" (one click, 2026-10-15) saves your box's typed size in this
 browser, or fills an empty size with the saved one — the same box size packed again and again isn't retyped.
 
 DO SHIPMENT (part 1 2026-11-12, part 2 2026-11-13 — docs/amz-inbound/PLAN.md, server utils/amzInbound.js). Step 1 of the Shipment
