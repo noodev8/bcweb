@@ -957,7 +957,8 @@ function NewAdditionsPageInner() {
                                     at FBA (amzLive 0) — the whole style, or how many — SPLIT (2026-11-22, see the header) into "not live
                                     yet" (Amazon holds some: on its way in or reserved) and "not sent" (nothing at Amazon); the first SPLIT
                                     again (2026-11-27, header) into "on its way" and "at Amazon — processing". Small slate tags (colour
-                                    restraint), no tooltip; never on Birkenstock or a complete style. */}
+                                    restraint), no tooltip; never on Birkenstock or a complete style. When some sizes are on their
+                                    way and others processing, only "At Amazon — processing" shows (owner, 2026-12-11). */}
                                 {!done && !isBirk(g.brand) && (() => {
                                   const unsold = g.sizes.filter((r) => !isSold(r));
                                   const out = unsold.filter((r) => r.amzLive === 0);
@@ -968,7 +969,7 @@ function NewAdditionsPageInner() {
                                   return (
                                     <>
                                       {notSent > 0 && <span className={tag}>Not sent to Amazon</span>}
-                                      {coming > 0 && <span className={tag}>On its way to Amazon</span>}
+                                      {coming > 0 && arrived === 0 && <span className={tag}>On its way to Amazon</span>}
                                       {arrived > 0 && <span className={tag}>At Amazon — processing</span>}
                                     </>
                                   );
