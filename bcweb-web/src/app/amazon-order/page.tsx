@@ -601,7 +601,8 @@ function isRanked(r: AmazonOrderRow, rankSolid: number): boolean {
   return r.on_amazon && r.amz_rank !== null && r.amz_rank > 0 && r.amz_rank <= rankSolid
     && r.local_stock === 0 && r.fba_total === 0 && !r.no_supply && r.units_30d === 0;
 }
-const fmtRankK = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
+// Millions as '1.3m' (the basket rank tag shows weak ranks too — '1266k' read badly).
+const fmtRankK = (n: number) => (n >= 1000000 ? `${(n / 1000000).toFixed(1)}m` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 
 /*
  * BOOST — Warm's extra lever (owner, 2026-10-21). See BOOST in the header for the why; this is the arithmetic, kept pure so the
@@ -2815,12 +2816,32 @@ function AmazonOrderContent() {
                       {/* RANKED tag (isRanked) — the rank itself, ONE quiet outlined style for both bands (owner, 2026-11-27: the dark
                           one was "too heavy … ok as standard (same as 200k)"); the number says how urgent. Only on a size that
                           qualifies, so it never sits on a row that has stock. */}
-                      {isRanked(r, rankSolid) && (
+                      {isRanked(r, rankSolid) && !ordersOnly && (
                         <span
                           title={`Amazon Fashion rank #${r.amz_rank!.toLocaleString('en-GB')}${r.amz_rank! <= rankUrgent ? ' (under ' + fmtRankK(rankUrgent) + ')' : ''} — none left, and we can get it`}
                           className="rounded border border-slate-400 bg-white px-1 font-sans text-[10px] font-medium leading-4 text-slate-700"
                         >
                           #{fmtRankK(r.amz_rank!)}
+                        </span>
+                      )}
+                      {/* BASKET RANK tag (owner, 2026-12-11: a Lunar order filled Jaden White on profit, rank 1.27m, found only by tapping
+                          Get rank size by size). In the Load basket view only, EVERY basket size with a stored rank shows it — the same
+                          hourly figure as Ranked (utils/amzRank.js, family rank, nothing fetched), so the quiet Ranked tag steps aside
+                          there. A tag, not a column (owner: a column would be cramped and mostly empty off Amazon). THREE solid colours
+                          (owner, 2026-12-11 — the outlined red "isn't strong enough"): GREEN at or under rankUrgent (100k), plain outlined
+                          to rankSolid (200k), RED beyond — a weak rank stands out to cut, a strong one to add to. A rank of 0 / unread /
+                          not listed shows nothing. */}
+                      {ordersOnly && r.amz_rank !== null && r.amz_rank > 0 && (
+                        <span
+                          title={`Amazon Fashion rank #${r.amz_rank.toLocaleString('en-GB')} today (the style's rank, shared by its sizes)`}
+                          className={
+                            'rounded border px-1 font-sans text-[10px] font-medium leading-4 '
+                            + (r.amz_rank <= rankUrgent ? 'border-emerald-600 bg-emerald-600 text-white'
+                              : r.amz_rank <= rankSolid ? 'border-slate-400 bg-white text-slate-700'
+                              : 'border-red-600 bg-red-600 text-white')
+                          }
+                        >
+                          #{fmtRankK(r.amz_rank)}
                         </span>
                       )}
                       {/* THE OVERSTOCK TAG (owner, 2026-11-30 — docs/overstock/PLAN.md decision 8): the Stock ladder says this size is
