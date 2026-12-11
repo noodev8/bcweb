@@ -194,6 +194,11 @@ export interface AmazonSupplierOrders {
   last_placed: string | null; last_days: number | null; last_units: number;   // Amazon (ordertype 3); YYYY-MM-DD, days ago
   to_place: number; to_place_oldest_days: number | null; on_order: number;
 }
+// How fresh a supplier's stock list is (server utils/supplierStock.js → stockChecks): 'site' = Strive's website read on request,
+// 'list' = the Rieker PDF. days = days since list_date (London); time = when it was loaded (London HH:MI).
+export interface AmazonSupplierStockCheck {
+  supplier: string; kind: 'site' | 'list'; list_date: string; days: number; time: string | null;
+}
 // Stage 2 drill: header economics + the two evidence datasets. Margin here is NET (price - cost - FBA fee).
 export interface AmzDrillHeader {
   code: string; amz_sku: string; groupid: string; segment: string | null; size: string; title: string | null;
@@ -961,6 +966,7 @@ export function getAmazonOrderList() {
     off_amazon: AmazonOrderRow[];
     to_place: AmazonOrderToPlace; on_order: AmazonOrderOnOrder;
     supplier_orders: AmazonSupplierOrders[];
+    supplier_stock: AmazonSupplierStockCheck[];
     // The Hot | Warm bars (server utils/portfolio.js). hot_bar = the 30-day profit at the top-20% line of sizes that sold in 30
     // days — Hot is profit_30d >= it; null when nothing sold (Hot empty). warm_min_unit_profit = Warm's unit-profit floor.
     hot_bar: number | null; warm_min_unit_profit: number;
@@ -983,6 +989,7 @@ export function getAmazonOrderList() {
       on_order: { units: Number(b.on_order?.units) || 0, skus: Number(b.on_order?.skus) || 0 },
       // Absent (the VPS not yet deployed) reads as "no order on record" for every supplier — the bar still works as a picker.
       supplier_orders: (b.supplier_orders || []) as AmazonSupplierOrders[],
+      supplier_stock: (b.supplier_stock || []) as AmazonSupplierStockCheck[],
       hot_bar: b.hot_bar === null || b.hot_bar === undefined ? null : Number(b.hot_bar),
       warm_min_unit_profit: Number(b.warm_min_unit_profit) || 3,
       rank_solid: Number(b.rank_solid) || 200000,

@@ -81,6 +81,10 @@ Purpose: Landing screen for the Amazon Order module — every managed Amazon SKU
          Status" banner (owner, 2026-09-17) — before buying again, the operator should know what is already queued or on its way.
          Same scan, same aggregate, just the placed side of utils/orderStatus.js.
 
+         `supplier_stock` (owner, 2026-12-11) — how fresh each supplier's stock list is (utils/supplierStock.js → stockChecks): the
+         Rieker PDF's date, the day + time Strive's website was last read. Shown beside the supplier's name, because Can't get on
+         those suppliers' sizes is only as good as the last load.
+
          `supplier_orders` (owner, 2026-12-04 — "a simple way to choose a supplier and know if it has already been ordered recently")
          is the same question asked PER SUPPLIER, for the page's supplier picker (last ordered, as days ago) and the open-orders
          line beside the supplier's name. One entry per orderstatus.supplier (the name the line
@@ -147,6 +151,7 @@ Success Response:
   "on_order": { "units": 20, "skus": 11 },                                    // Amazon lines placed with a supplier, not yet arrived
   "supplier_orders": [ { "supplier": "Rieker", "last_placed": "2026-12-01", "last_days": 3, "last_units": 14,
                          "to_place": 3, "to_place_oldest_days": 2, "on_order": 12 } ],   // per supplier — see the header
+  "supplier_stock": [ { "supplier": "Strive", "kind": "site", "list_date": "2026-12-11", "days": 0, "time": "16:48" } ],   // see the header
   "hot_bar": 15.36,                         // Hot = profit_30d >= this among sizes sold in 30d (top 20%); null if nothing sold
   "warm_min_unit_profit": 3,                // Warm = not Hot, unit_profit > this, sold on Amazon in 6 months
   "rank_solid": 200000, "rank_urgent": 100000,   // the Ranked flag's bands (utils/amzRank.js)
@@ -186,6 +191,7 @@ const { HOT_SHARE, WARM_MIN_UNIT_PROFIT } = require('../utils/portfolio');
 const { priceForProfit } = require('../utils/amzProfit');
 const { RANK_SOLID, RANK_URGENT } = require('../utils/amzRank');
 const { overstockedCodes } = require('../utils/stockLadder');
+const { stockChecks } = require('../utils/supplierStock');
 const logger = require('../utils/logger');
 
 router.use(verifyToken);
@@ -480,7 +486,7 @@ router.get('/', async (req, res) => {
 
     return res.json({
       return_code: 'SUCCESS', count: rows.length, no_supply_default_until: parkUntil, to_place: toPlace, on_order: onOrder,
-      supplier_orders: supplierOrders,
+      supplier_orders: supplierOrders, supplier_stock: await stockChecks(),
       hot_bar: hotBar, warm_min_unit_profit: WARM_MIN_UNIT_PROFIT, rank_solid: RANK_SOLID, rank_urgent: RANK_URGENT,
       rows, off_amazon: offAmazon,
     });

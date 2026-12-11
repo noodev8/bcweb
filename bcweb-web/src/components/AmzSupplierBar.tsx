@@ -19,6 +19,11 @@ banner carried; Order Status opens in a NEW TAB, as the banner's link did, becau
 cut also printed Last ordered / Shop order / an "Ordered lately" list here — taken out the same day; when it was last ordered lives in
 the picker.
 
+STOCK CHECKED (owner, 2026-12-11): for a supplier whose stock BCWEB loads, a grey line after the open orders says how fresh it is —
+Can't get on its sizes is only as good as the last load. Strive: "Stock checked today 16:48", or "Stock checked 3d ago" in amber once
+it isn't today (its website is read on request, just before ordering — the cue to ask for a check). Rieker: "Stock list 9 Dec (2d)",
+the date printed on the PDF. Nothing for a supplier without a list.
+
 THE PICKER: one button opens a short list (10-ish suppliers), each row with what you'd want before choosing it — SKUs on Amazon, units
 sold in 30 days (the sort), last ordered AS DAYS AGO, "3d" (owner: "replace the actual date with days last ordered", then "3d"), open lines, and what
 the basket already holds for it. Type to narrow, ↑/↓ and Enter to choose, Esc to close. It carries data-list-cursor="off" so the
@@ -28,7 +33,7 @@ table's own arrow keys stay out of it (lib/useListCursor.ts).
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDownIcon, XMarkIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
-import type { AmazonSupplierOrders } from '@/lib/api';
+import type { AmazonSupplierOrders, AmazonSupplierStockCheck } from '@/lib/api';
 
 export interface SupplierChoice {
   supplier: string;
@@ -49,6 +54,35 @@ function ago(days: number | null): string {
 }
 // A waiting line this old turns its words amber (the same 3 days the old "waiting to be placed" chip used).
 const STALE_DAYS = 3;
+
+// "9 Dec" from YYYY-MM-DD, read as a calendar day (no time zone shift).
+function dayMonth(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+
+/** After the open orders: how fresh the supplier's stock list is (see the header). */
+function StockChecked({ check }: { check: AmazonSupplierStockCheck }) {
+  if (check.kind === 'site') {
+    const stale = check.days > 0;
+    return (
+      <span
+        title="Strive's website, read on request — ask Claude to check Strive stock. Can't get on Strive sizes follows it."
+        className={'whitespace-nowrap ' + (stale ? 'font-medium text-amber-700' : 'text-slate-500')}
+      >
+        Stock checked {stale ? `${check.days}d ago` : `today${check.time ? ` ${check.time}` : ''}`}
+      </span>
+    );
+  }
+  return (
+    <span
+      title="The date on the supplier's stock list PDF — load a newer one on Products & stock. Can't get on its sizes follows it."
+      className="whitespace-nowrap text-slate-500"
+    >
+      Stock list {dayMonth(check.list_date)} ({ago(check.days)})
+    </span>
+  );
+}
 
 /** Beside the name: "● In Order Status: 12 on order · 3 waiting to be placed (oldest 9d)  Open ↗". Nothing when nothing is open. */
 function OpenLines({ toPlace, oldest, onOrder }: { toPlace: number; oldest: number | null; onOrder: number }) {
@@ -79,9 +113,10 @@ function OpenLines({ toPlace, oldest, onOrder }: { toPlace: number; oldest: numb
 }
 
 export default function AmzSupplierBar({
-  choices, value, onChange, totals,
+  choices, value, onChange, totals, stockCheck = null,
 }: {
   choices: SupplierChoice[];
+  stockCheck?: AmazonSupplierStockCheck | null;   // the chosen supplier's list freshness, if it has one
   value: string | null;            // null = All suppliers
   onChange: (supplier: string | null) => void;
   totals: SupplierTotals;
@@ -236,6 +271,7 @@ export default function AmzSupplierBar({
       {value
         ? (o && <OpenLines toPlace={o.to_place} oldest={o.to_place_oldest_days} onOrder={o.on_order} />)
         : <OpenLines toPlace={totals.toPlace} oldest={totals.toPlaceOldestDays} onOrder={totals.onOrder} />}
+      {value && stockCheck && <StockChecked check={stockCheck} />}
     </div>
   );
 }

@@ -2225,7 +2225,10 @@ function AmazonOrderContent() {
       <div ref={panelRef} className="sticky top-0 z-30 mb-3 rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm">
         {/* ROW 0 — THE SUPPLIER (owner, 2026-12-04). The frame of the sitting, so it heads the panel; see SUPPLIER in the header
             and the component's own header for the layout reasoning. */}
-        <AmzSupplierBar choices={supplierChoices} value={supplier} onChange={chooseSupplier} totals={supplierTotals} />
+        <AmzSupplierBar
+          choices={supplierChoices} value={supplier} onChange={chooseSupplier} totals={supplierTotals}
+          stockCheck={supplier ? (data?.supplier_stock ?? []).find((c) => supplierKey(c.supplier) === supplierKey(supplier)) ?? null : null}
+        />
         {/* ROW 1 — NARROW. Everything that decides WHICH rows are on screen, in one band: the two search boxes, the three
             mutually-exclusive presets, then the view actions. The old layout gave search its own full-width row and then put
             Cut/Reset on the right of the preset row, opposite the presets — a left/right split that said nothing true, since both

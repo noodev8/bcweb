@@ -23,6 +23,8 @@ Exports:
   candidates(item)              -> [{ base, colours: ['01', …] }] — pure: what codes an Amazon item may be (item = { title, model, part })
   lookup(items)                 -> Map(asin -> { supplier, style, colour_sure, … }) — one query for a whole search page (no N+1)
   supplierList()                -> { rieker: '2026-11-27' } — the date of each loaded list, to say how fresh it is
+  stockChecks()                 -> [{ supplier: 'Strive', kind: 'site'|'list', list_date, days, time }] — how fresh each list is, beside
+                                   the supplier's name on Amazon Order (owner, 2026-12-11); supplier = OUR name (LIST_SUPPLIER)
   surelyCantGet(item, matched, lists)
                                 -> true when we are SURE the supplier can't sell us this Amazon listing, so Search Amazon hides it
                                    (owner, 2026-11-27: "shall we just hide them if i cant get them anyway?"). All three must hold:
@@ -136,6 +138,25 @@ const SUPPLIER_NAME = { rieker: 'Rieker list', strive: 'Strive site' };
 
 const CANT_GET_BRANDS = { rieker: ['Rieker', 'Remonte'], strive: ['Strive'] };
 
+// OUR supplier name (skumap.supplier / orderstatus.supplier) each list belongs to — Amazon Order's supplier bar names it.
+const LIST_SUPPLIER = { rieker: 'Rieker', strive: 'Strive' };
+
+// How fresh each list is, for the supplier bar (owner, 2026-12-11). days = London today − the list's date (the date printed on the
+// Rieker PDF; the day Strive's site was read), so the page reads no clock; time = when it was loaded, London. Dates leave SQL as text.
+async function stockChecks() {
+  const { rows } = await query(`
+    SELECT supplier, MAX(list_date)::text AS list_date,
+           (now() AT TIME ZONE 'Europe/London')::date - MAX(list_date) AS days,
+           to_char(MAX(loaded_at) AT TIME ZONE 'Europe/London', 'HH24:MI') AS time
+      FROM supplier_stock
+     GROUP BY supplier`);
+  return rows.filter((r) => LIST_SUPPLIER[r.supplier]).map((r) => ({
+    supplier: LIST_SUPPLIER[r.supplier],
+    kind: r.supplier === 'strive' ? 'site' : 'list',
+    list_date: r.list_date, days: Number(r.days), time: r.time,
+  }));
+}
+
 const RRP_RATIO = { rieker: 2.34 };
 function estRrp(supplier, cost) {
   const k = RRP_RATIO[supplier];
@@ -165,4 +186,4 @@ async function applyCantGet(client, supplier, apply) {
   return { sizes: rows.length, mark, release };
 }
 
-module.exports = { candidates, lookup, supplierList, BRAND_SUPPLIER, CANT_GET_BRANDS, applyCantGet, surelyCantGet, estRrp };
+module.exports = { candidates, lookup, supplierList, stockChecks, BRAND_SUPPLIER, CANT_GET_BRANDS, applyCantGet, surelyCantGet, estRrp };

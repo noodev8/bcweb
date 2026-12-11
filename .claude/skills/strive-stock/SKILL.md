@@ -13,6 +13,8 @@ BCWEB got 429 on its first call — so the read runs in the owner's Chrome, and 
 - Out on the site, or our barcode not on it → **Can't get**, marked `Strive site`.
 - In stock → any mark on the size (hand marks too) is **released**.
 - Pairs left are stored (supplier_stock, `supplier = 'strive'`) and shown, never a rule.
+- Amazon Order's supplier bar shows when it was last read (Strive chosen: "Stock checked today 16:48", amber "3d ago" once
+  it isn't today) — `utils/supplierStock.js → stockChecks`.
 
 Tell the owner it takes ~2–3 minutes before starting.
 
