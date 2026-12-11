@@ -43,6 +43,9 @@ has no API to create or send a Shopify Email campaign, so the owner pastes and s
 10. **First clean-up** (owner OK, 2026-11-28): `node scripts/email-cleanup.js --since 2025-10-01 --apply`. Of 10,398 subscribed:
     4,671 opened since 2025-10-01; 4,408 on the list before then with no open since → unsubscribed; 1,319 newer non-openers kept
     until they've had 4 chances. Record: bcweb-server/logs/email-cleanup-2026-11-28.csv (gitignored).
+    Second clean-up (owner OK, 2026-12-11), before the 14 Dec send: `--since 2025-11-24` (last 4 = 30 Nov 26, 12 Oct 26,
+    28 Nov 25, 24 Nov 25; the cart automations don't count). 391 unsubscribed, 0 failed; ~5,824 → ~5,433.
+    Record: bcweb-server/logs/email-cleanup-2026-12-11.csv (gitignored).
 
 11. **Layout** (owner, 2026-11-28): each month, duplicate the 12 Oct 2026 "50% off — while it lasts." email in Shopify Email
     (the best performer) and swap in the subject, the few lines of text, the 2–4 featured shoes and the Price Drops collection link.
@@ -69,6 +72,10 @@ has no API to create or send a Shopify Email campaign, so the owner pastes and s
     (Sep–Feb), summer ~160–450 (Mar–Aug). 5,863 subscribed on 2026-12-04. One send at 2.3% loses ~137 — in winter more than a
     month's sign-ups; in summer one send a month is refilled.
     Next: **Mon 14 Dec 2026, 5pm** (pencilled — extra send: £221, 12 joined, 2 weeks), then Mon 4 Jan 2027.
+    14 Dec carries a ONE-OFF Christmas delivery block (owner, 2026-12-11): same-day dispatch by 2pm until Fri 18 Dec,
+    Standard 2 working days £4.50, Next day £6.50 (Royal Mail delivers Saturdays on next day). A standard for seasonal /
+    delivery messages is to be agreed after this send. Subject "up to 40% off", not the script's 85% (owner wanted a
+    confident figure: the 85% is one £10 Caprice style, the 55% Uppsala has sat for months; 40% = two Bend styles, 26 pairs).
 
 ## Monthly routine
 
@@ -84,12 +91,16 @@ has no API to create or send a Shopify Email campaign, so the owner pastes and s
 
 ## Results log
 
+List (owner, 2026-12-11) = the subscriber count Shopify shows on the draft at send time ("Subscriber count"); no monthly
+subscriber script (not worth it until unsubscribes climb over 2–3 sends). Between two sends:
+joins = this List − last List + unsubscribes + clean-up removals. 11 Dec clean-up removed 391 (→ ~5,433 before 14 Dec).
+
 Benchmark: the best past campaign. Opens are inflated by Apple Mail and steady at 30–40% — judge on clicks and sales.
 
-| Sent | Subject | Open | Click | Conv | Sales | Unsubs |
-|---|---|---|---|---|---|---|
-| 2026-10-12 | 50% off — while it lasts. (benchmark) | 32.4% | 2.29% | 2.37% | £412.24 | |
-| 2026-11-30 | Latest Price Drops — up to 57% off | 46.92% | 1.84% | 4.23% | £221.32 | 2.3% (~137) |
+| Sent | Subject | List | Open | Click | Conv | Sales | Unsubs |
+|---|---|---|---|---|---|---|---|
+| 2026-10-12 | 50% off — while it lasts. (benchmark) | | 32.4% | 2.29% | 2.37% | £412.24 | |
+| 2026-11-30 | Latest Price Drops — up to 57% off | 5,948 | 48.06% | 1.87% | 4.17% | £221.32 | 2.3% (~137) |
 
 2026-11-30 (report 2026-12-04, 4 days after): 5,948 sent, 0.5% bounce, 0% spam; 71 sessions, 3 orders, AOV £69.27. Shopify's
 conversion = orders ÷ sessions (3 ÷ 71). The first send after the clean-up (~5,950 not ~10,400), so percentages are not comparable
