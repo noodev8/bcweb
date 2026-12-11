@@ -29,8 +29,9 @@ Exports:
                                    the listing's brand is one a LOADED list covers (Rieker / Remonte), a Rieker-style code was read
                                    from it (candidates), and no colour of that code is on the list (no match). A listing too badly
                                    worded to read a code from is NOT hidden — unknown is kept, so nothing is missed on wording.
-  BRAND_SUPPLIER                which of OUR brands (skusummary.brand) each list covers
-  BRAND_SUPPLIER                which of OUR brands (skusummary.brand) each list covers
+  BRAND_SUPPLIER                which of OUR brands (skusummary.brand) each PROSPECTS list covers (Rieker only — read by Search Amazon
+                                   and the supplier Amazon scan; Strive is not in it: its list holds only styles we already stock)
+  CANT_GET_BRANDS               which of OUR brands each list sets / releases Can't get on: rieker → Rieker + Remonte, strive → Strive
   estRrp(supplier, cost)        -> an ESTIMATED RRP from the list's cost, whole pounds | null (owner, 2026-11-27: "An estimate is enough
                                    here until we actually buy it and put the real figures in"). Rieker: cost × 2.34 — the steady ratio
                                    on the Rieker styles we stock (£25.90→£60, £27.95→£65, £32.10→£75, £34.20→£79.99, £36.30→£85,
@@ -47,6 +48,10 @@ Exports:
                                    and Release all work as for a hand-set mark; a hand mark on a Rieker size holds until the next load.
                                    OUR codes ARE the supplier's: groupid '73220-24' = the list's style, the size suffix '40' = its EU
                                    size. apply false = count only (the load script's dry run).
+                                   STRIVE (owner, 2026-12-11) runs the same rules from Strive's own website (strivefootwear.com, read in
+                                   the owner's Chrome — it turns away non-browser readers) and is marked 'Strive site'. Strive's codes
+                                   are NOT ours, so its reader (utils/supplierStockLoad.js) matches by BARCODE and stores the list
+                                   already in our terms: style = our groupid, size = our code's suffix. This function needs no change.
 =======================================================================================================================================
 */
 
@@ -90,7 +95,8 @@ async function lookup(items) {
            list_date::text AS list_date
       FROM supplier_stock
      WHERE split_part(style, '-', 1) = ANY($1)
-     ORDER BY style`, [bases]);
+       AND supplier = ANY($2)   -- Prospects lists only (Strive's rows are our own styles, never a find)
+     ORDER BY style`, [bases, [...new Set(Object.values(BRAND_SUPPLIER))]]);
   const byBase = new Map();
   for (const r of rows) {
     if (!byBase.has(r.base)) byBase.set(r.base, []);
@@ -126,7 +132,9 @@ function surelyCantGet(item, matched, lists) {
   return !!supplier && !!lists[supplier] && !matched && candidates(item).length > 0;
 }
 
-const SUPPLIER_NAME = { rieker: 'Rieker list' };
+const SUPPLIER_NAME = { rieker: 'Rieker list', strive: 'Strive site' };
+
+const CANT_GET_BRANDS = { rieker: ['Rieker', 'Remonte'], strive: ['Strive'] };
 
 const RRP_RATIO = { rieker: 2.34 };
 function estRrp(supplier, cost) {
@@ -135,7 +143,8 @@ function estRrp(supplier, cost) {
 }
 
 async function applyCantGet(client, supplier, apply) {
-  const brands = Object.keys(BRAND_SUPPLIER).filter((b) => BRAND_SUPPLIER[b] === supplier);
+  const brands = CANT_GET_BRANDS[supplier];
+  if (!brands) throw new Error(`No Can't get brands for ${supplier}`);
   const { rows } = await client.query(`
     SELECT m.code,
            COALESCE(st.sizes ? SUBSTRING(m.code FROM '[^-]*$'), false) AS can_get,
@@ -156,4 +165,4 @@ async function applyCantGet(client, supplier, apply) {
   return { sizes: rows.length, mark, release };
 }
 
-module.exports = { candidates, lookup, supplierList, BRAND_SUPPLIER, applyCantGet, surelyCantGet, estRrp };
+module.exports = { candidates, lookup, supplierList, BRAND_SUPPLIER, CANT_GET_BRANDS, applyCantGet, surelyCantGet, estRrp };
