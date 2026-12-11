@@ -10,7 +10,7 @@ don't stock, or are out of. One standard for every brand lookup (owner: "Lets ke
 rank → Buy Box + OUR price, one row per style/colour, best rank first, a spreadsheet in Downloads. **Read only — nothing is stored
 or marked.** Strive selling on Amazon itself is no concern (we win the Buy Box on performance often).
 
-Only Strive is wired in (`scripts/supplier-amazon-report.js` → `SUPPLIERS`). UKD was a one-off from its CSVs (memory: ukd-amazon-no-go);
+Wired in (`scripts/supplier-amazon-report.js` → `SUPPLIERS`): Strive, and GRS's Lunar range (`grs`, 2026-12-11). UKD was a one-off from its CSVs (memory: ukd-amazon-no-go);
 a new supplier means a range reader feeding the same script, so the spreadsheet stays the same.
 
 Tell the owner it takes ~8–10 minutes before starting (~2 to read the site, ~5 for Amazon).
@@ -27,3 +27,18 @@ Tell the owner it takes ~8–10 minutes before starting (~2 to read the site, ~5
    `Downloads\Strive vs Amazon <date>.xlsx` (same day overwrites).
 4. Report briefly: style/colours ranked, how many within 200k / 100k, and the few rows worth a look — good rank + Strive has stock +
    (we don't stock it, or our pairs are 0). Amazon gives a style's colours ONE shared rank; Strive's in-stock sizes tell them apart.
+
+## Steps (Lunar — GRS)
+
+GRS's trade site grs-footwear.co.uk (Shopify; your Chrome is logged in, but everything read here is public). ~1,300 Lunar products,
+~6,800 sizes, so it is bigger: tell the owner ~11 minutes to read the site and ~15 for Amazon before starting. GRS shows no quantities —
+"in stock" is in / out only.
+
+1. In Chrome (a new tab on `https://www.grs-footwear.co.uk/`) run `read-grs-range.js` from this folder. Poll
+   `window.__all.done + '/' + window.__all.total` every ~60 s until `window.__all.finished`; note `window.__all.errors`.
+2. Read the packed range in big pieces: `window.__parts.length`, then for each i run `__show(i)` (javascript tool — it puts the part on
+   the page and returns its length) and read it with get_page_text (max_chars 50000). Copy every part, in order and exactly, into the
+   scratchpad as `grs-range.txt` (part 0 starts with the `@fp` line). Close the tab.
+3. `node scripts/supplier-amazon-report.js grs "<scratchpad>/grs-range.txt"` → `Downloads\Lunar vs Amazon <date>.xlsx`. A copy that
+   doesn't match the fingerprint is refused — read the part again.
+4. Report as for Strive (rank bands; the few rows worth a look — good rank, GRS in stock, we don't stock it or have 0 pairs).

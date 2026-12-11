@@ -3,6 +3,7 @@
 Script: supplier-amazon-report — a supplier's WHOLE RANGE against Amazon, as a spreadsheet in Downloads (owner, 2026-12-11)
 =======================================================================================================================================
 Usage:  node scripts/supplier-amazon-report.js strive "<range.txt>"            (writes Downloads\Strive vs Amazon <date>.xlsx)
+        node scripts/supplier-amazon-report.js grs "<range.txt>"               (writes Downloads\Lunar vs Amazon <date>.xlsx)
         node scripts/supplier-amazon-report.js strive "<range.txt>" --out "<file.xlsx>"
 
 "Can we make this standard of some kind so I can ask you for the latest report when needed?" — the supplier-amazon-report skill
@@ -10,7 +11,8 @@ Usage:  node scripts/supplier-amazon-report.js strive "<range.txt>"            (
 standard, done ad hoc — like the UKD scan). To spot a potential order: a good rank, the supplier has stock, we don't stock it / are out.
 
   1. RANGE — Strive's range read off its website in Chrome (the shop refuses non-browser readers), packed by the skill's
-     read-strive-range.js and copied to <range.txt>. Unpacked here and CHECKED against the fingerprint Chrome put on its first line
+     read-strive-range.js and copied to <range.txt>. GRS's Lunar range (owner, 2026-12-11, grs-footwear.co.uk) the same way by
+     read-grs-range.js — same packing, its own barcode prefix (PREFIX below). Unpacked here and CHECKED against the fingerprint Chrome put on its first line
      (sizes, valid barcodes, barcode sum, in stock, products): a copy that differs in one digit is refused.
   2. OURS — by barcode (skumap.ean, trailing 'B' stripped): our code, sellable pairs, Amazon price (amzfeed.amzprice), FBA units.
   3. AMAZON — catalog search by EAN, 20 a call, 600 ms apart (as utils/amzBarcodeLookup.js); Fashion rank = utils/amzBuyBox.js →
@@ -33,13 +35,17 @@ const { fashionRank } = require('../utils/amzBuyBox');
 const { readOffers } = require('../utils/amzProspectRead');
 const { RANK_SOLID, RANK_URGENT } = require('../utils/amzRank');
 
-const SUPPLIERS = { strive: { name: 'Strive', brands: ['Strive'] } };
+// prefix = the supplier's own barcode start: a packed barcode is its last 6 digits when it begins with it (see the range readers).
+const SUPPLIERS = {
+  strive: { name: 'Strive', brands: ['Strive'], prefix: '5056058' },
+  grs: { name: 'Lunar', brands: ['Lunar'], prefix: '5052149' },   // GRS's Lunar range; our Lunar sizes by barcode
+};
 const strip = (e) => String(e || '').replace(/^0+/, '');
 const ck = (b12) => { let s = 0; for (let i = 0; i < 12; i++) s += (+b12[i]) * (i % 2 ? 3 : 1); return b12 + ((10 - (s % 10)) % 10); };
 const inc = (b) => ck(String(BigInt(b.slice(0, 12)) + 1n).padStart(12, '0'));
 
 // The packed read (see read-strive-range.js) → [{ h, title, colour, size, barcode, avail }], refused unless it matches its fingerprint.
-function unpack(text) {
+function unpack(text, prefix) {
   const lines = text.split(/\r?\n/).filter(Boolean);
   const fp = lines[0] && lines[0].startsWith('@fp ') ? lines.shift().split(' ').slice(1) : null;
   if (!fp) throw new Error('No @fp fingerprint line at the top of the range file');
@@ -48,7 +54,8 @@ function unpack(text) {
   for (const line of lines) {
     if (line[0] === '#') {
       const [h, title, sizes] = line.slice(1).split('|');
-      prod = { h, title, sizes: sizes.split(',') };
+      // No title packed (GRS: 1,300 products, the handle says it) → the handle, in words.
+      prod = { h, title: title || h.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()), sizes: sizes.split(',') };
       continue;
     }
     const [colour, bits, toks] = line.split('|');
@@ -57,7 +64,7 @@ function unpack(text) {
     for (const t of toks.split(',')) {
       if (t === '-') { codes.push(null); continue; }
       if (t.startsWith('+')) { for (let i = 0; i < Number(t.slice(1)); i++) { prev = inc(prev); codes.push(prev); } continue; }
-      const b = t.startsWith('!') ? t.slice(1) : `5056058${t}`;
+      const b = t.startsWith('!') ? t.slice(1) : `${prefix}${t}`;
       codes.push(b);
       prev = b;
     }
@@ -78,7 +85,7 @@ async function main() {
   const [supplier, file] = args.filter((a, i) => !a.startsWith('--') && (outAt < 0 || i !== outAt + 1));
   const sup = SUPPLIERS[supplier];
   if (!sup || !file) throw new Error(`usage: node scripts/supplier-amazon-report.js <${Object.keys(SUPPLIERS).join('|')}> <range.txt> [--out <xlsx>]`);
-  const range = unpack(fs.readFileSync(file, 'utf8'));
+  const range = unpack(fs.readFileSync(file, 'utf8'), sup.prefix);
   console.log(`[report] range: ${range.length} sizes, ${range.filter((r) => r.avail).length} in stock at ${sup.name}`);
 
   // OURS, by barcode.
