@@ -7,9 +7,11 @@ description: Check GRS's stock (Lunar, Lazy Dogz) on its trade website and set /
 
 GRS (Lunar, Lazy Dogz — our supplier name 'Lunar') sends no stock list. Its trade shop grs-footwear.co.uk is a Shopify shop with a
 SparkLayer trade layer; the owner's Chrome is logged in to the trade account. Checked 2026-12-11:
-- Every size's barcode (= ours, `skumap.ean` without the trailing B) and in / out of stock are public (`/products/<handle>.js`).
-- NO quantities anywhere — the trade grid only says In stock / Low stock / Last stock / Out of stock / "Due: date". Public in / out
-  matched the trade grid on the styles checked. So a size reads 1 (in) or 0 (out); "pairs" for GRS is never a count.
+- **Read the TRADE status, never Shopify's `available`** (fixed 2026-12-11). The public `/products/<handle>.js` says available on
+  sizes GRS has sold out of — it takes pre-orders / back-orders — so the first build released Can't get on sizes the trade basket then
+  refused (Millie Tan, Chime Taupe, Parlour Burgundy). The trade grid's status comes from SparkLayer through the shop's own
+  `/tools/sparklayer/graphql` (the owner's logged-in session): in_stock / low_stock / last_stock = in; backorder and anything else =
+  out. `read-site.js` explains the call. NO quantities anywhere, so a size reads 1 (in) or 0 (out); "pairs" for GRS is never a count.
 - GRS's SKUs start with our style code's first part (FLE030WT7 = FLE030-IVES-WHITE-07), which is how the read finds our ~150 products
   among the site's 1,868 without opening them all.
 - robots.txt allows product pages, `.js` and `/products.json`; its rules for AI tools are about shopping (cart, checkout) — this
@@ -31,8 +33,8 @@ Tell the owner it takes ~3 minutes before starting.
 2. In Chrome (claude-in-chrome; a new tab on `https://www.grs-footwear.co.uk/`), run `read-site.js` from this folder with
    `__BARCODES__` and `__PREFIXES__` replaced by those arrays. It returns at once; check `window.__gv.done + '/' + window.__gv.total`
    every ~30 s until `window.__gv.finished`.
-3. Collect: `JSON.stringify({checked_at: window.__gv.checked_at, products: window.__gv.products, errors: window.__gv.errors, prefixesNotSeen: window.__gv.prefixesNotSeen, sizes: window.__gv.sizes})`
-   and save it to the session scratchpad as `grs-read.json`. Errors on a product → say which; re-read rather than load a gap.
+3. Collect: `JSON.stringify({checked_at: window.__gv.checked_at, products: window.__gv.products, errors: window.__gv.errors, prefixesNotSeen: window.__gv.prefixesNotSeen, sizes: window.__gv.sizes, statuses: window.__gv.statuses, unknownStatuses: window.__gv.unknownStatuses})`
+   and save it to the session scratchpad as `grs-read.json`. Errors on a product → say which; `unknownStatuses` non-empty → a trade status the rule doesn't know (counted out) — name it to the owner; re-read rather than load a gap.
    `prefixesNotSeen` = our styles with no product on GRS at all (discontinued, or GRS changed the code — say which). Close the tab.
 4. Dry run: `node scripts/supplier-stock-load.js grs "<scratchpad>/grs-read.json"` — how many sizes it would mark / release and any
    of ours not on the site. The loader refuses a read over a day old or one that found under half our sizes.

@@ -5,8 +5,10 @@
 // handle says it, and 1,300 titles would double the copy):
 //   #handle||size,size,…
 //   colour|stock bits per size (1 in stock, 0 out, - no such size)|barcodes per size (6 digits after 5052149, +N run, !raw, -)
-// Lunar only (products.json vendor). GRS shows no quantities, so in stock is the size's own `available` flag. ~1,300 products at
-// 0.5 s ≈ 11 minutes. When done the packed text is ALSO put on the page in a <pre> so get_page_text can read it in big pieces
+// Lunar only (products.json vendor). GRS shows no quantities. IN STOCK IS THE TRADE STATUS, NOT SHOPIFY'S `available` (fixed
+// 2026-12-11: GRS takes pre-orders, so `available` is true on sizes it has sold out of — see grs-stock/read-site.js): SparkLayer's
+// status via the shop's /tools/sparklayer/graphql, in_stock / low_stock / last_stock = 1, anything else = 0 (a size the trade layer
+// doesn't return reads 0). Two reads a product (options + barcodes from .js, status from the trade layer): ~1,300 products ≈ 15 min. When done the packed text is ALSO put on the page in a <pre> so get_page_text can read it in big pieces
 // (`window.__parts[i]`, 45,000 characters each, shown one at a time by `__show(i)`) — far fewer reads than 1,000-character chunks.
 window.__all = { done: 0, total: 0, prods: [], errors: [], finished: false };
 (async () => {
@@ -19,10 +21,20 @@ window.__all = { done: 0, total: 0, prods: [], errors: [], finished: false };
     await sleep(800);
   }
   A.total = hs.length;
+  const siteId = window.sparkOptions && window.sparkOptions.siteId;
+  if (!siteId) { A.errors.push('No trade layer on this page (window.sparkOptions.siteId)'); A.finished = true; return; }
+  const IN = new Set(['in_stock', 'low_stock', 'last_stock']);
   for (const h of hs) {
     try {
       const p = await (await fetch('/products/' + h + '.js', { cache: 'no-store' })).json();
-      A.prods.push({ h, v: p.variants.map((v) => [v.option1, v.option2, v.barcode, v.available ? 1 : 0]) });
+      const g = await (await fetch('/tools/sparklayer/graphql', {
+        method: 'POST', cache: 'no-store',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'Site-Id': siteId, 'App-Locale': 'en' },
+        body: JSON.stringify({ query: `{ product(id: "${p.id}") { variants { barcode stockDisplay { status } } } }` }),
+      })).json();
+      if (!g.data || !g.data.product) throw new Error('no trade product');
+      const st = new Map(g.data.product.variants.map((v) => [v.barcode, String((v.stockDisplay && v.stockDisplay.status) || '').toLowerCase()]));
+      A.prods.push({ h, v: p.variants.map((v) => [v.option1, v.option2, v.barcode, IN.has(st.get(v.barcode)) ? 1 : 0]) });
     } catch (e) { A.errors.push(h); }
     A.done++;
     await sleep(500);

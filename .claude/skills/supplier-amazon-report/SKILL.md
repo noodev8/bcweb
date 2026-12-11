@@ -30,8 +30,8 @@ Tell the owner it takes ~8–10 minutes before starting (~2 to read the site, ~5
 
 ## Steps (Lunar — GRS)
 
-GRS's trade site grs-footwear.co.uk (Shopify; your Chrome is logged in, but everything read here is public). ~1,300 Lunar products,
-~6,800 sizes, so it is bigger: tell the owner ~11 minutes to read the site and ~15 for Amazon before starting. GRS shows no quantities —
+GRS's trade site grs-footwear.co.uk (Shopify; your Chrome must be logged in — stock is the TRADE status, not Shopify's `available`, which says in stock on pre-order sizes; fixed 2026-12-11, see read-grs-range.js). ~1,300 Lunar products,
+~6,800 sizes, so it is bigger: tell the owner ~15 minutes to read the site and ~15 for Amazon before starting. GRS shows no quantities —
 "in stock" is in / out only.
 
 1. In Chrome (a new tab on `https://www.grs-footwear.co.uk/`) run `read-grs-range.js` from this folder. Poll
