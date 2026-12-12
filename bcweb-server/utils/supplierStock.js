@@ -35,7 +35,7 @@ Exports:
   BRAND_SUPPLIER                which of OUR brands (skusummary.brand) each PROSPECTS list covers (Rieker only — read by Search Amazon
                                    and the supplier Amazon scan; Strive is not in it: its list holds only styles we already stock)
   CANT_GET_BRANDS               which of OUR brands each list sets / releases Can't get on: rieker → Rieker + Remonte, strive → Strive,
-                                   grs → Lunar + Lazy Dogz (both GRS's; owner, 2026-12-11)
+                                   grs → Lunar + Lazy Dogz (both GRS's; owner, 2026-12-11), wmsc → Free Spirit (West Midland; 2026-12-12)
   estRrp(supplier, cost)        -> an ESTIMATED RRP from the list's cost, whole pounds | null (owner, 2026-11-27: "An estimate is enough
                                    here until we actually buy it and put the real figures in"). Rieker: cost × 2.34 — the steady ratio
                                    on the Rieker styles we stock (£25.90→£60, £27.95→£65, £32.10→£75, £34.20→£79.99, £36.30→£85,
@@ -58,6 +58,8 @@ Exports:
                                    already in our terms: style = our groupid, size = our code's suffix. This function needs no change.
                                    GRS (owner, 2026-12-11) is the same website read (grs-footwear.co.uk; Lunar + Lazy Dogz), marked
                                    'GRS site'. GRS shows no quantities, so its sizes hold 1 = in stock — never a pair count.
+                                   WEST MIDLAND (owner, 2026-12-12) is the same rules again, its stock pages read by BCWEB itself
+                                   (utils/wmscSite.js — no Chrome), matched on the style number, single pairs only, marked 'WMSC site'.
 =======================================================================================================================================
 */
 
@@ -138,15 +140,16 @@ function surelyCantGet(item, matched, lists) {
   return !!supplier && !!lists[supplier] && !matched && candidates(item).length > 0;
 }
 
-const SUPPLIER_NAME = { rieker: 'Rieker list', strive: 'Strive site', grs: 'GRS site' };
+const SUPPLIER_NAME = { rieker: 'Rieker list', strive: 'Strive site', grs: 'GRS site', wmsc: 'WMSC site' };
 
-const CANT_GET_BRANDS = { rieker: ['Rieker', 'Remonte'], strive: ['Strive'], grs: ['Lunar', 'Lazy Dogz'] };
+// wmsc: a brand added here must also be one of West Midland's brand pages (utils/wmscSite.js → BRAND_PAGES, same name).
+const CANT_GET_BRANDS = { rieker: ['Rieker', 'Remonte'], strive: ['Strive'], grs: ['Lunar', 'Lazy Dogz'], wmsc: ['Free Spirit'] };
 
 // OUR supplier name (skumap.supplier / orderstatus.supplier) each list belongs to — Amazon Order's supplier bar names it.
-const LIST_SUPPLIER = { rieker: 'Rieker', strive: 'Strive', grs: 'Lunar' };   // GRS's goods are 'Lunar' in skumap.supplier
+const LIST_SUPPLIER = { rieker: 'Rieker', strive: 'Strive', grs: 'Lunar', wmsc: 'West Midland' };   // GRS's goods are 'Lunar' in skumap.supplier
 
 // Lists read off the supplier's WEBSITE on request (Chrome), not a PDF — the supplier bar words them "Stock checked".
-const SITE_LISTS = ['strive', 'grs'];
+const SITE_LISTS = ['strive', 'grs', 'wmsc'];
 
 // How fresh each list is, for the supplier bar (owner, 2026-12-11). days = London today − the list's date (the date printed on the
 // Rieker PDF; the day Strive's site was read), so the page reads no clock; time = when it was loaded, London. Dates leave SQL as text.

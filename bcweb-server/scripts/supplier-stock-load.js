@@ -15,6 +15,10 @@ Usage:  node scripts/supplier-stock-load.js rieker "C:\Users\UserPC\Downloads\rA
         node scripts/supplier-stock-load.js grs --prefixes             our style codes' first part ('FLE030'), which GRS's SKUs start
                                                                        with — Chrome opens only those products (1,868 on the site)
 
+        WEST MIDLAND (Free Spirit; owner, 2026-12-12) — its stock pages are read by BCWEB itself, so there is no file (wmsc-stock skill):
+        node scripts/supplier-stock-load.js wmsc            dry run
+        node scripts/supplier-stock-load.js wmsc --apply
+
 The same load as Products & stock → Rieker stock (owner, 2026-12-08) — both call utils/supplierStockLoad.js (THE copy: the list read,
 replaced, Can't get set / released in the same transaction). The dry run prints how many sizes it would mark and release.
 migrations/20261127_supplier_stock.sql.
@@ -22,7 +26,7 @@ migrations/20261127_supplier_stock.sql.
 */
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 const { pool } = require('../database');
-const { loadList, siteSizes, SITES, ALL_SUPPLIERS } = require('../utils/supplierStockLoad');
+const { loadList, siteSizes, SITES, FETCHED, ALL_SUPPLIERS } = require('../utils/supplierStockLoad');
 
 async function main() {
   const [supplier, file] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
@@ -39,7 +43,7 @@ async function main() {
     console.log(JSON.stringify(rows.filter((r) => r.barcode).map((r) => r.barcode)));
     return;
   }
-  if (!ALL_SUPPLIERS.includes(supplier) || !file) {
+  if (!ALL_SUPPLIERS.includes(supplier) || (!file && !FETCHED[supplier])) {
     throw new Error(`usage: node scripts/supplier-stock-load.js <${ALL_SUPPLIERS.join('|')}> <file> [--apply]  |  <${Object.keys(SITES).join('|')}> --barcodes | --prefixes`);
   }
   await loadList({ supplier, pdf: file, apply, log: (line) => console.log(`[supplier-stock-load] ${line}`) });

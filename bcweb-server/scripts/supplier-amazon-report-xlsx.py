@@ -8,7 +8,8 @@ the owner on the first Strive run (Downloads\\Strive vs Amazon 2026-12-11.xlsx):
            Buy Box and OUR price for the best-ranked size (owner asked for both) / our price range / FBA · FBM sellers / Amazon sells.
   Sizes  — every size: barcode, supplier in stock, our code / pairs / Amazon price, ASIN, rank.
 A colour whose every barcode belongs to another colour (Strive's site reuses them, e.g. Talia "Latte/White") is flagged, not counted
-as ours twice. Plain Arial, no colour bands (owner's colour restraint). Values only — a snapshot, nothing to recalculate.
+as ours twice. West Midland (2026-12-12) adds its cost as a last column on Styles (only when the range carries one), and a colour
+matched on Amazon by style number / name instead of barcode says so in the Note. Plain Arial, no colour bands (owner's colour restraint). Values only — a snapshot, nothing to recalculate.
 =======================================================================================================================================
 """
 import json
@@ -22,6 +23,7 @@ data_file, out_file = sys.argv[1], sys.argv[2]
 d = json.load(open(data_file, encoding='utf-8'))
 sup, solid, urgent = d['supplier'], d['rank_solid'], d['rank_urgent']
 rng, best = d['range'], {b['k']: b for b in d['best']}
+has_cost = any(r.get('cost') is not None for r in rng)
 
 groups = OrderedDict()
 for r in rng:
@@ -62,8 +64,10 @@ for k, rs in groups.items():
         (f"{min(prices):.2f}" if min(prices) == max(prices) else f"{min(prices):.2f}–{max(prices):.2f}") if prices else '',
         o.get('fba'), o.get('fbm'), ('Yes' if o.get('amazon') else 'No') if o.get('amazon') is not None else '',
         b['asin'] if b else '',
-        f"Same barcodes as {dup_of} on {sup}'s site" if dup_of else ('Not found on Amazon' if not b else ('On Amazon, no rank' if not rank else '')),
-    ])
+        f"Same barcodes as {dup_of} on {sup}'s site" if dup_of else ('Not found on Amazon' if not b else ('; '.join(filter(None, [
+            'On Amazon, no rank' if not rank else '',
+            f"matched by {b['match']}, not barcode" if b.get('match') else ''])))),
+    ] + ([rs[0].get('cost')] if has_cost else []))
 rows.sort(key=lambda r: (r[8] is None, r[8] or 0, r[19] == 'Not found on Amazon', r[0], r[1]))
 
 FONT = 'Arial'
@@ -74,7 +78,9 @@ cols = [('Style', 28), ('Colour', 18), ('We stock', 9), ('Our style code', 20), 
         (f'{sup} in stock (sizes)', 12), (f'{sup} sizes in stock', 26), ('Amazon rank (Fashion)', 12), ('Rank band', 15),
         ('Sizes on Amazon', 10), ('Best-ranked size', 10), ('Buy Box £ (that size)', 11), ('Our price £ (that size)', 11),
         ('Our price £ (our sizes)', 13), ('FBA sellers', 8), ('FBM sellers', 8), ('Amazon sells', 9), ('ASIN', 13), ('Note', 32)]
-ws.append([f"{sup} range vs Amazon — {d['date']}. {sup} stock from its website; Amazon via the Selling Partner API (rank = Fashion best "
+if has_cost:
+    cols.append((f'{sup} cost £ (sale price if on sale)', 12))
+ws.append([f"{sup} range vs Amazon — {d['date']}. {sup} stock from {d.get('source') or 'its website'}; Amazon via the Selling Partner API (rank = Fashion best "
            f"sellers, shared by a style's colours; Buy Box for each colour's best-ranked size). Read only — nothing stored."])
 ws.append([c[0] for c in cols])
 for r in rows:
@@ -92,6 +98,8 @@ for r in range(3, ws.max_row + 1):
     ws.cell(row=r, column=9).number_format = '#,##0'
     ws.cell(row=r, column=13).number_format = '0.00'
     ws.cell(row=r, column=14).number_format = '0.00'
+    if has_cost:
+        ws.cell(row=r, column=21).number_format = '0.00'
 ws.row_dimensions[2].height = 42
 ws.freeze_panes = 'C3'
 ws.auto_filter.ref = f"A2:{get_column_letter(len(cols))}{ws.max_row}"

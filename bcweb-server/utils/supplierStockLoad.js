@@ -24,6 +24,14 @@ shop grs-footwear.co.uk is Shopify too, read in the owner's Chrome by the grs-st
 same guards, same barcode match, marked 'GRS site'. The one difference: GRS shows NO quantities, public or trade (the trade grid only
 says In / Low / Last / Out of stock), so its read carries 1 for in stock and 0 for out — "pairs" for GRS means in stock, never a count.
 Public in / out matched the trade grid on the styles checked (2026-12-11).
+WEST MIDLAND (WMSC; Free Spirit — owner, 2026-12-12: "this system will take over as standard") has no list either, but its trade stock
+pages answer a plain server request, so BCWEB reads them ITSELF (utils/wmscSite.js) — no Chrome, no file: `supplier-stock-load.js wmsc`.
+Still asked for, never a button or a cron (owner, 2026-12-12: "keep it standard … Ask Claude" — the wmsc-stock skill).
+  - Matched by STYLE NUMBER, no barcode: WMSC's style ('40541') is the first part of our groupid (40541-FRISCO-SMOKE), and its sizes
+    are our code's suffix as a number ('04' = UK 4). Stored in our terms like Strive (style = our groupid, sizes = { our suffix: pairs }).
+  - Single pairs only; pre-packs never count (owner, 2026-12-12). "5+" is stored as 5. cost = today's price (the sale price if any).
+  - A style of ours not on the site = stock zero. Guards: the brand page must read sanely (wmscSite.readBrand), and at least one of
+    our styles must be on it — otherwise nothing loads.
 =======================================================================================================================================
 */
 
@@ -34,18 +42,21 @@ const { pool } = require('../database');
 const { withTransaction } = require('./transaction');
 const fs = require('fs/promises');
 const { applyCantGet, CANT_GET_BRANDS } = require('./supplierStock');
+const wmscSite = require('./wmscSite');
 
 const PARSERS = { rieker: 'supplier-stock-rieker-parse.py' };
 const SUPPLIERS = Object.keys(PARSERS);                 // the PDF lists — what the Products & stock screen uploads
 // The suppliers whose WEBSITE is read in Chrome (no list): the name used in messages. Their Can't get brands: supplierStock.js.
 const SITES = { strive: "Strive's site", grs: "GRS's site" };
-const ALL_SUPPLIERS = [...SUPPLIERS, ...Object.keys(SITES)];   // what the load script takes
+// The suppliers whose website BCWEB reads itself (no Chrome, no file) — see the header.
+const FETCHED = { wmsc: "West Midland's site" };
+const ALL_SUPPLIERS = [...SUPPLIERS, ...Object.keys(SITES), ...Object.keys(FETCHED)];   // what the load script takes
 
 // Every live size we carry of a site supplier's brands, with its barcode — what Chrome looks for on the site, and what its read is
 // matched back to.
 async function siteSizes(supplier) {
   const brands = CANT_GET_BRANDS[supplier];
-  if (!SITES[supplier] || !brands) throw new Error(`${supplier} is not a website supplier`);
+  if (!(SITES[supplier] || FETCHED[supplier]) || !brands) throw new Error(`${supplier} is not a website supplier`);
   const { rows } = await pool.query(`
     SELECT m.groupid, m.code, SUBSTRING(m.code FROM '[^-]*$') AS size,
            NULLIF(regexp_replace(COALESCE(m.ean, ''), 'B$', ''), '') AS barcode
@@ -83,8 +94,31 @@ async function readSite(supplier, file) {
   };
 }
 
+// West Midland's site, read now → the list in OUR terms (see the header). Only the brand pages of brands we carry are read.
+async function readWmsc() {
+  const ours = await siteSizes('wmsc');
+  const brands = [...new Set(CANT_GET_BRANDS.wmsc)];
+  const site = new Map();   // WMSC style → item
+  for (const brand of brands) for (const item of await wmscSite.readBrand(brand)) site.set(item.style, item);
+  const byStyle = new Map();
+  for (const r of ours) {
+    const item = site.get(r.groupid.split('-')[0]);
+    if (!byStyle.has(r.groupid)) byStyle.set(r.groupid, { style: r.groupid, season: null, cost: item ? wmscSite.cost(item) : null, sizes: {}, onSite: !!item });
+    const pairs = item ? (item.sizes[String(Number(r.size))] || {}).pairs || 0 : 0;
+    if (pairs > 0) byStyle.get(r.groupid).sizes[r.size] = pairs;
+  }
+  const styles = [...byStyle.values()];
+  if (!styles.some((s) => s.onSite)) throw new Error(`None of our ${styles.length} styles were found on West Midland's site — nothing loaded`);
+  return {
+    listDate: new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' }),
+    styles: styles.map(({ onSite: _onSite, ...s }) => s),
+    notOnSite: ours.filter((r) => !byStyle.get(r.groupid).onSite).map((r) => r.code),
+  };
+}
+
 // The list → { listDate, styles: [{ style, season, cost, sizes }] }. Throws with a plain message when it can't be read.
 async function readList(supplier, pdf) {
+  if (FETCHED[supplier]) return readWmsc();
   if (SITES[supplier]) return readSite(supplier, pdf);
   if (!PARSERS[supplier]) throw new Error(`No stock list reader for ${supplier}`);
   const python = process.env.PYTHON_BIN;
@@ -118,8 +152,8 @@ async function loadList({ supplier, pdf, apply, log = () => {} }) {
   const sizes = inStock.reduce((n, s) => n + Object.keys(s.sizes).length, 0);
   const noCost = styles.filter((s) => s.cost === null).length;
   log(`${supplier}: list of ${listDate} — ${styles.length} styles, ${inStock.length} with stock, ${sizes} sizes in stock`);
-  if (noCost && !SITES[supplier]) log(`${noCost} styles without a price`);   // a website read carries no prices at all
-  if (notOnSite && notOnSite.length) log(`Not on ${SITES[supplier]} (stock zero): ${notOnSite.join(', ')}`);
+  if (noCost && !SITES[supplier] && !FETCHED[supplier]) log(`${noCost} styles without a price`);   // a website read: no prices / not all on it
+  if (notOnSite && notOnSite.length) log(`Not on ${SITES[supplier] || FETCHED[supplier]} (stock zero): ${notOnSite.join(', ')}`);
   const out = { listDate, styles: styles.length, inStock: inStock.length, sizes, noCost, applied: apply };
 
   if (!apply) {
@@ -143,4 +177,4 @@ async function loadList({ supplier, pdf, apply, log = () => {} }) {
   return { ...out, liveSizes: c.sizes, marked: c.mark.length, released: c.release.length };
 }
 
-module.exports = { loadList, readList, siteSizes, SUPPLIERS, SITES, ALL_SUPPLIERS };
+module.exports = { loadList, readList, siteSizes, SUPPLIERS, SITES, FETCHED, ALL_SUPPLIERS };
