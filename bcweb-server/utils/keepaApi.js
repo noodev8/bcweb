@@ -25,6 +25,7 @@ Exports:
   DOMAIN_UK                     2 (amazon.co.uk)
   status()                      -> { tokensLeft, refillRate, refillIn, at } from the last reply, or null before the first call
   spent()                       -> tokens consumed by this process so far
+  inFlight()                    -> true while a request is out to Keepa (scripts/keepa.js: a Ctrl+C then waits for its batch to save)
   rootCategories()              -> { <catId>: categoryObject } — all root categories (1 token)
   bestSellers(cat, opts)        -> { asinList, categoryId, lastUpdate } — cat = node id or product group name; opts { month, year,
                                    range, variations, sublist } as the docs (50 tokens)
@@ -44,6 +45,7 @@ class KeepaOff extends Error {
 }
 
 let last = null;      // { tokensLeft, refillRate, refillIn, at }
+let inFlight = false; // a request is out to Keepa (its tokens are being spent) — a stop waits for it; a stop while waiting for tokens need not
 let used = 0;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -84,35 +86,38 @@ async function call(endpoint, params, { cost = 1, body = null } = {}) {
   await afford(cost);
   const qs = new URLSearchParams({ key: key(), domain: String(DOMAIN_UK) });
   for (const [k, v] of Object.entries(params || {})) if (v !== undefined && v !== null && v !== '') qs.set(k, String(v));
-  for (let attempt = 0; ; attempt++) {
-    let res;
-    try {
-      res = await fetch(`${BASE}${endpoint}?${qs}`, body
-        ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept-Encoding': 'gzip' }, body: JSON.stringify(body) }
-        : { headers: { 'Accept-Encoding': 'gzip' } });
-    } catch (err) {
-      if (attempt < 2) { await sleep(5000); continue; }
-      throw new Error(`Keepa ${endpoint}: could not connect (${err.message})`);
+  inFlight = true;
+  try {
+    for (let attempt = 0; ; attempt++) {
+      let res;
+      try {
+        res = await fetch(`${BASE}${endpoint}?${qs}`, body
+          ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept-Encoding': 'gzip' }, body: JSON.stringify(body) }
+          : { headers: { 'Accept-Encoding': 'gzip' } });
+      } catch (err) {
+        if (attempt < 2) { await sleep(5000); continue; }
+        throw new Error(`Keepa ${endpoint}: could not connect (${err.message})`, { cause: err });
+      }
+      let j = null;
+      try { j = await res.json(); } catch { /* no JSON body */ }
+      remember(j);
+      const why = j && j.error ? [j.error.message, j.error.details].filter(Boolean).join(' — ') : `HTTP ${res.status}`;
+      if (res.status === 402) throw new KeepaOff('Keepa is off — the key has no active plan. Subscribe at keepa.com/api, then ask again.');
+      // A key Keepa doesn't know comes back as 400 with details [{"type":"key"}] (seen 2026-12-13) — e.g. regenerated on keepa.com.
+      if (res.status === 400 && /"type"\s*:\s*"key"/.test(String(j && j.error && j.error.details))) {
+        throw new KeepaOff('Keepa refused the key — check KEEPA_API_KEY in bcweb-server/.env against keepa.com → API → Your key.');
+      }
+      if (res.status === 429 && attempt < 5) {
+        const wait = Math.max(j && j.refillIn ? j.refillIn : 60000, 5000);
+        console.log(`[keepa] out of tokens — waiting ${Math.round(wait / 1000)} s`);
+        await sleep(wait);
+        continue;
+      }
+      if (res.status >= 500 && attempt < 1) { await sleep(10000); continue; }
+      if (res.status !== 200) throw new Error(`Keepa ${endpoint} refused (${res.status}): ${why}`);
+      return j;
     }
-    let j = null;
-    try { j = await res.json(); } catch { /* no JSON body */ }
-    remember(j);
-    const why = j && j.error ? [j.error.message, j.error.details].filter(Boolean).join(' — ') : `HTTP ${res.status}`;
-    if (res.status === 402) throw new KeepaOff('Keepa is off — the key has no active plan. Subscribe at keepa.com/api, then ask again.');
-    // A key Keepa doesn't know comes back as 400 with details [{"type":"key"}] (seen 2026-12-13) — e.g. regenerated on keepa.com.
-    if (res.status === 400 && /"type"\s*:\s*"key"/.test(String(j && j.error && j.error.details))) {
-      throw new KeepaOff('Keepa refused the key — check KEEPA_API_KEY in bcweb-server/.env against keepa.com → API → Your key.');
-    }
-    if (res.status === 429 && attempt < 5) {
-      const wait = Math.max(j && j.refillIn ? j.refillIn : 60000, 5000);
-      console.log(`[keepa] out of tokens — waiting ${Math.round(wait / 1000)} s`);
-      await sleep(wait);
-      continue;
-    }
-    if (res.status >= 500 && attempt < 1) { await sleep(10000); continue; }
-    if (res.status !== 200) throw new Error(`Keepa ${endpoint} refused (${res.status}): ${why}`);
-    return j;
-  }
+  } finally { inFlight = false; }
 }
 
 async function rootCategories() {
@@ -160,6 +165,6 @@ async function sellerFinder(selection, perPage = 50) {
 }
 
 module.exports = {
-  KeepaOff, DOMAIN_UK, status: () => (last ? { ...last, tokensLeft: balanceNow() } : null), spent: () => used,
+  KeepaOff, DOMAIN_UK, inFlight: () => inFlight, status: () => (last ? { ...last, tokensLeft: balanceNow() } : null), spent: () => used,
   rootCategories, bestSellers, products, productFinder, sellers, sellerFinder, keepaDate,
 };

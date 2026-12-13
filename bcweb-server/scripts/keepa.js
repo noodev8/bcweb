@@ -23,9 +23,15 @@ Usage (from bcweb-server):
                                                                  the list's top N items, ALL of Fashion, with Keepa's data for each
                                                                  (see ITEMS) → keepa-data/ + Downloads (1 token an item)
   node scripts/keepa.js items --status                           where the item store is up to (free)
+  node scripts/keepa.js items --csv                              a CSV extract from the database — ONLY when the owner asks (free)
   node scripts/keepa.js items --rank-today                       FREE — every stored item's Fashion rank today, from our own Amazon
                                                                  access (works with Keepa off; see RANK TODAY), then the CSV
 
+RUN / WATCH / STOP (owner, 2026-12-13: "start and stop it and watch its position and progress … rather than saying do 2k while I
+  sleep"): the long run is `items --top 500000 --go` — it reads until stopped or done; each batch prints the time, count and place
+  reached; `items --status` shows the position from any machine (the database). Stop = Ctrl+C / close the window, or create the file
+  keepa-data/STOP (how Claude or the VPS stops it): at once while waiting for tokens, else after the batch in hand is saved. The same
+  command again carries on. Saves are whole-file-or-nothing and database writes are transactions — a stop never half-saves.
 TOKENS: a command that spends tokens says what it will cost and STOPS unless --go is given (owner: "make sure we dont waste the
   calls"). `status` (1 token) needs no --go. utils/keepaApi.js waits for the refill rather than run the balance negative.
 STORE (repo root, gitignored like supplier-data/ — the repo is public): keepa-data/ holds every pulled list, dated, never overwritten
@@ -49,7 +55,8 @@ ITEMS (owner, 2026-12-13: "I want lists … not restrict myself to shoes … I w
   Store: keepa-data/<list>.items/, one file per 10,000 places, a slim copy of each Keepa record (~2.6 KB) + the day it was read, saved
   after every call — a stopped run carries on, a bigger --top only buys what isn't read, a new column costs nothing.
   --refresh D also re-reads items read D+ days ago (top places first); --max caps one run; --status shows where it's up to.
-  Output: ONE CSV per list, Downloads\Amazon Fashion items <list date>.csv — the whole store, rewritten every run (no Excel).
+  Output: none by default — the database is the record. `items --csv` writes Downloads\Amazon Fashion items <list date>.csv ON
+  REQUEST only (owner, 2026-12-13: "We dont need the CSV unless I ask for an extract from the database").
 READ ONLY towards our database (it reads skusummary brands). Writes only keepa-data/ and the spreadsheet in Downloads.
 =======================================================================================================================================
 */
@@ -70,7 +77,47 @@ const STORE_DIR = path.join(__dirname, '..', '..', 'keepa-data');
 const store = (name) => path.join(STORE_DIR, name);
 const londonDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
 const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
-const writeJson = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(v)); };
+// Whole file or nothing: written to <file>.tmp, then swapped in — a stop mid-save leaves the last complete save.
+const writeJson = (f, v) => {
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(`${f}.tmp`, JSON.stringify(v));
+  fs.renameSync(`${f}.tmp`, f);
+};
+
+// ---- stopping safely (owner, 2026-12-13: "start and stop it and watch its position and progress") -------------------------------
+// Ctrl+C, closing the window, or a kill: while nothing is being saved and no request is out to Keepa — the usual state, waiting for
+// tokens — it stops AT ONCE; otherwise it finishes the batch in hand (its tokens are already spent), saves it, then stops. A second
+// Ctrl+C stops at once whatever it is doing. Saves are whole-file-or-nothing and database writes are transactions, so a stop never
+// leaves anything half-saved. Running the same command again carries on from where it stopped (only what isn't read is read).
+let saving = 0;
+let stopAsked = false;
+async function guard(fn) { saving++; try { return await fn(); } finally { saving--; } }
+function stopNow() {
+  console.log('[keepa] STOPPED — everything read so far is saved. Run the same command again to carry on.');
+  process.exit(130);
+}
+function askStop(why) {
+  if (stopAsked) { console.log('[keepa] stopped at once (asked twice) — the batch in hand is lost, nothing else'); process.exit(130); }
+  stopAsked = true;
+  console.log(`[keepa] stop asked (${why})`);
+  if (!saving && !keepa.inFlight()) stopNow();
+  console.log('[keepa] stopping after this batch is saved …');
+}
+for (const sig of ['SIGINT', 'SIGHUP', 'SIGBREAK', 'SIGTERM']) process.on(sig, () => askStop(sig === 'SIGINT' ? 'Ctrl+C' : sig));
+// THE STOP FILE — keepa-data/STOP: how Claude (or anyone without the window, e.g. on the VPS) stops a background run cleanly
+// ("stop the Keepa run" = create the file). Looked for every 5 s; removed when the run stops, and at the start of a run (an old one
+// must not stop a new run). Long-running commands only (items, brands) — see watchStopFile.
+const STOP_FILE = path.join(STORE_DIR, 'STOP');
+function watchStopFile() {
+  if (fs.existsSync(STOP_FILE)) { fs.unlinkSync(STOP_FILE); console.log('[keepa] an old STOP file was removed'); }
+  const t = setInterval(() => {
+    if (!fs.existsSync(STOP_FILE)) return;
+    try { fs.unlinkSync(STOP_FILE); } catch { /* already gone */ }
+    clearInterval(t);
+    askStop('STOP file');
+  }, 5000);
+  t.unref();
+}
 const BANDS = [10000, 50000, 100000, 200000];
 const fmt = (n) => Number(n).toLocaleString('en-GB');
 
@@ -213,7 +260,11 @@ async function readOnAmazon(listFile, asins) {
       for (const a of part) if (!got.has(a)) items[a] = { b: null, t: '', r: null, g: null, gone: true };   // no longer on Amazon
       for (const a of part) pending.push({ asin: a, ...items[a], on: today, list_name: name, place: place.get(a) });
     } catch (err) { console.log(`[keepa] Amazon batch failed (${err.message}) — those styles are read on the next run`); }
-    if (n % 100 === 99 || i + 20 >= todo.length) { writeJson(amzFile, { items }); await saveAmazonBatch(pending); pending = []; }
+    if (n % 100 === 99 || i + 20 >= todo.length) {
+      await guard(async () => { writeJson(amzFile, { items }); await saveAmazonBatch(pending); });
+      pending = [];
+      if (stopAsked) stopNow();
+    }
     if (n % 500 === 499) console.log(`[keepa] Amazon ${fmt(i + 20)} / ${fmt(todo.length)}`);
     await sp.sleep(600);
   }
@@ -221,6 +272,7 @@ async function readOnAmazon(listFile, asins) {
 }
 
 async function brands() {
+  watchStopFile();
   const listFile = await pickList(positional[1]);
   const list = await getList(listFile);
   const top = Number(opt('--top', 200000));
@@ -567,29 +619,31 @@ async function loadDb(listFile, list) {
 }
 
 async function items() {
+  watchStopFile();
   const listFile = await pickList(positional[1]);
   const list = await getList(listFile);
   const name = listName(listFile);
   migrateItems(listFile, list);
   if (flag('--status')) { await itemsStatus(listFile, list); return; }
-  if (flag('--load-db')) { await loadDb(listFile, list); await writeAndSay(listFile, list); return; }
-  if (flag('--rank-today')) { await rankToday(listFile, list); await writeAndSay(listFile, list); return; }
+  // The CSV is written ONLY on request (owner, 2026-12-13: "We dont need the CSV unless I ask for an extract from the database").
+  if (flag('--csv')) { await writeAndSay(listFile, list); return; }
+  if (flag('--load-db')) { await loadDb(listFile, list); return; }
+  if (flag('--rank-today')) { await rankToday(listFile, list); return; }
   const top = Math.min(Number(opt('--top', 200)), list.asins.length);
   const refresh = opt('--refresh') !== null ? Number(opt('--refresh')) : null;     // re-read items read at least this many days ago
   const max = opt('--max') !== null ? Number(opt('--max')) : Infinity;             // read at most this many this run
   if (refresh !== null && !(refresh >= 0)) throw new Error('--refresh takes a number of days, e.g. --refresh 30');
   const dir = itemsDir(listFile);
   const chunks = Math.ceil(top / CHUNK);
-  const wanted = (rec) => !rec || !rec.p || (refresh !== null && daysOld(rec.read_on) >= refresh);
-
-  // Count first (one chunk at a time), so the dry run can say what it costs.
+  // What is left to read comes from the DATABASE (the day Keepa last read each item), never from this machine's cache — so a run on
+  // the VPS carries on exactly where one on this PC stopped. Counted band by band first, so the dry run can say what it costs.
+  const wanted = (last) => !last || (refresh !== null && daysOld(last) >= refresh);
+  const band = async (c) => fstore.lastKeepaReads(name, c * CHUNK + 1, Math.min((c + 1) * CHUNK, top));
   let unread = 0; let stale = 0;
   for (let c = 0; c < chunks; c++) {
-    const data = loadChunk(dir, c);
-    for (const a of list.asins.slice(c * CHUNK, Math.min((c + 1) * CHUNK, top))) {
-      const rec = data.items[a];
-      if (!rec || !rec.p) unread++;
-      else if (wanted(rec)) stale++;
+    for (const r of await band(c)) {
+      if (!r.last_read) unread++;
+      else if (wanted(r.last_read)) stale++;
     }
   }
   const toRead = Math.min(unread + stale, max);
@@ -601,21 +655,26 @@ async function items() {
     if (dryRun(`Keepa's data for ${fmt(toRead)} items (${takes} on the Starter plan)`, toRead)) return;
     let done = 0;
     for (let c = 0; c < chunks && done < toRead; c++) {
-      const data = loadChunk(dir, c);
-      const todo = list.asins.slice(c * CHUNK, Math.min((c + 1) * CHUNK, top)).filter((a) => wanted(data.items[a])).slice(0, toRead - done);
+      const todo = (await band(c)).filter((r) => wanted(r.last_read)).map((r) => r.asin).slice(0, toRead - done);
+      if (!todo.length) continue;
+      const data = loadChunk(dir, c);   // the raw cache on this machine (may be empty — e.g. the VPS's first run)
       for (let i = 0; i < todo.length; i += 100) {
         const got = await keepa.products(todo.slice(i, i + 100), { stats: 90 });
         const today = londonDay();
         for (const p of got) data.items[p.asin] = { read_on: today, p: slim(p) };
-        writeJson(chunkFile(dir, c), data);
-        await saveKeepaBatch(got.map((p) => ({ p: data.items[p.asin].p, read_on: today, list_name: name, place: placeOf(list, p.asin) })));
+        await guard(async () => {
+          writeJson(chunkFile(dir, c), data);
+          await saveKeepaBatch(got.map((p) => ({ p: data.items[p.asin].p, read_on: today, list_name: name, place: placeOf(list, p.asin) })));
+        });
         done += Math.min(100, todo.length - i);
-        console.log(`[keepa] items ${fmt(done)} / ${fmt(toRead)}`);
+        const at = placeOf(list, todo[Math.min(i + 99, todo.length - 1)]);
+        console.log(`[keepa] ${new Date().toLocaleTimeString('en-GB', { timeZone: 'Europe/London' })} items ${fmt(done)} / ${fmt(toRead)} this run · up to place ${fmt(at)}`);
+        if (stopAsked) stopNow();
       }
     }
   }
-  await writeAndSay(listFile, list);
   if (toRead) tokensLine();
+  console.log('[keepa] all in the database — `items --status` for the position, `items --csv` for a CSV extract');
 }
 
 async function writeAndSay(listFile, list) {
@@ -667,7 +726,7 @@ async function rankToday(listFile, list) {
       }
       for (const a of part) if (!got.has(a)) pending.push({ asin: a, gone: true, on: today, list_name: name, place: placeOf(list, a) });
     } catch (err) { console.log(`[keepa] Amazon batch failed (${err.message}) — those items are read on the next run`); }
-    if (n % 100 === 99 || i + 20 >= todo.length) { await saveAmazonBatch(pending); pending = []; }
+    if (n % 100 === 99 || i + 20 >= todo.length) { await guard(() => saveAmazonBatch(pending)); pending = []; if (stopAsked) stopNow(); }
     if (n % 500 === 499) console.log(`[keepa] rank today ${fmt(i + 20)} / ${fmt(todo.length)}`);
     await sp.sleep(600);
   }

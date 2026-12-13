@@ -26,6 +26,7 @@ Exports:
   saveList(info, asins)  a pulled Keepa list (info: list_name, label, pulled_on, month, year, category, list_updated) — replaces that list
   loadList(listName)     -> { label, pulled_on, month, year, category, list_updated, asins } or null
   lists()                -> [{ list_name, label, pulled_on, places }]
+  lastKeepaReads(listName, from, to) -> [{ place, asin, last_read }] — a band of the list with the day Keepa last read each (null = never)
   csvRows(listName, fromPlace, toPlace)  -> items of that list with a Keepa read, between two places, in place order, each with its
                                  latest Keepa read and its latest 'amazon' rank (the CSV's rows)
   status(listName)       -> { items, keepa_read, keepa_oldest, keepa_newest, ranks, rank_days, bands: [{ band, keepa_read, oldest, newest }] }
@@ -122,6 +123,15 @@ async function lists() {
   return rows;
 }
 
+// Each item of a band of a list's places with the day Keepa last read it (null = never) — what a run has left to read. From the
+// database, so a run on any machine (this PC, the VPS) carries on where the last one stopped.
+async function lastKeepaReads(listName, fromPlace, toPlace) {
+  const { rows } = await pool.query(
+    `SELECT l.place, l.asin, (SELECT max(k.read_on) FROM fashion_keepa_read k WHERE k.asin = l.asin)::text AS last_read
+       FROM fashion_list l WHERE l.list_name = $1 AND l.place BETWEEN $2 AND $3 ORDER BY l.place`, [listName, fromPlace, toPlace]);
+  return rows;
+}
+
 async function csvRows(listName, fromPlace, toPlace) {
   const { rows } = await pool.query(
     `SELECT i.*, k.read_on::text AS keepa_read_on, k.rank, k.rank90, k.new_low::float AS new_low, k.new_low90::float AS new_low90,
@@ -152,4 +162,4 @@ async function status(listName) {
   return { ...head.rows[0], bands: bands.rows.map((b) => ({ ...b, band: Number(b.band) })) };
 }
 
-module.exports = { saveItems, saveKeepaReads, saveRanks, saveList, loadList, lists, csvRows, status };
+module.exports = { saveItems, saveKeepaReads, saveRanks, saveList, loadList, lists, lastKeepaReads, csvRows, status };
