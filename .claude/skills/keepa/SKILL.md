@@ -22,7 +22,7 @@ me", time is fine, overnight is OK). So:
   Say so plainly; offer what works without it (`brands` on a stored list, `lists`).
 - **Not set up on this machine** → `KEEPA_API_KEY` is missing from `bcweb-server/.env`. The owner pastes it there (keepa.com → API →
   Your key) — never ask for the key in chat and never copy it out of the browser.
-- **The data is per machine.** `keepa-data/` doesn't travel with git: the owner copies the folder across by hand, or pulls again.
+- **The data is in the database** (owner, 2026-12-13): the lists (`fashion_list`), items, Keepa reads and rank readings — any machine with BCWEB's `.env` works on them, nothing to copy. `keepa-data/` (per machine, gitignored) is only a cache: Keepa's raw record per item (lets a new column be filled free — lost = pay again for that column) and the brand sheet's Amazon / offers reads (lost = a slower re-run). A list file on this machine is copied into the database the first time it is used.
 - **Spending tokens needs `--go`.** Without it a paid command prints what it would cost and stops. Run the dry run first, tell the
   owner the cost in one line, then `--go` — the owner already said yes to the job by asking for it, so no second question for a
   cost under ~200 tokens; above that, say the cost and ask. Each run ends with the tokens used and what's left — pass it on.
@@ -55,14 +55,15 @@ title, Fashion rank and group as read that day) and `….offers.json` (sellers /
 | "How many does it sell a month?" | `monthly B004XG2RZ8,B00GY6E6UE --go` | 1 a size | seconds |
 | "The top 200 / 10k in Fashion" (all groups — clothes, bags, shoes) | `items --top 10000 --go` | 1 an item | 200: a minute · 10k: ~7 h (overnight) |
 | "Where's the item store up to?" | `items --status` | 0 | seconds |
-| "Fresh ranks" (Keepa on or off) | `items --rank-today` | **0** (our Amazon access) | 5k ≈ 5 min · 200k ≈ 3 h |
+| "Fresh ranks" (Keepa on or off) | `items --rank-today` (items with Keepa figures) · `items --rank-today --from 190000 --to 195000` (any band) | **0** (our Amazon access) | 5k ≈ 5 min · 200k ≈ 3 h |
+| "Load keepa-data into the database" (one-off, safe to repeat) | `items --load-db` | 0 | minutes |
 | "Take it to 50k" / "refresh anything a month old" | `items --top 50000 --go` · `items --top 200000 --refresh 30 --max 28000 --go` | 1 an item | ~28,800 a day |
 
 - **`items`** (2026-12-13, owner: "I want lists … not restrict myself to shoes … I want data") — Keepa's record for the list's top N:
   rank now / 90-day average, lowest new price, Amazon's price, sellers, "bought in past month" and its change, rank drops (≈ sales —
   useless at the very top, where the rank barely moves), referral fee, listed since, type (SOCKS, SLIPPER, HANDBAG …). NO Buy Box or
   rating — Keepa charges extra for those. A slim copy of each record is kept (`<list>.items/`, one file per 10,000 places, ~2.6 KB an
-  item: 200k ≈ 500 MB), so a new column costs nothing and a bigger `--top` only buys the items not yet read. **Output = ONE CSV per list, no Excel** (owner: "so we know we are always looking at the same data"): `Downloads\Amazon Fashion items <list date>.csv`, the whole store, rewritten every run. Answer the owner's questions from THAT file (Python `csv`, `encoding="utf-8-sig"`) — never a separate pull. If it is open in Excel the rewrite fails: close it, then `items --top 1` (free) rewrites it.
+  item: 200k ≈ 500 MB), so a new column costs nothing and a bigger `--top` only buys the items not yet read. **The DATABASE is the record** (owner, 2026-12-13): fashion_item / fashion_keepa_read / fashion_rank through `utils/fashionStore.js`; every Keepa read and every rank reading is kept (history), keepa-data/ is the raw cache. **Output = ONE CSV per list, no Excel** (owner: "so we know we are always looking at the same data"): `Downloads\Amazon Fashion items <list date>.csv`, the whole store, rewritten every run. Answer the owner's questions from THAT file (Python `csv`, `encoding="utf-8-sig"`) — never a separate pull. If it is open in Excel the rewrite fails: close it, then `items --top 1` (free) rewrites it.
   **The plan (owner, 2026-12-13):** build the store up a stretch at a time when asked ("take it to 50k") towards the whole 200k (or
   more), then refresh on request (`--refresh <days>`, `--max` to cap a day's run). Start with `items --status` so the owner hears
   where it's up to. Run it in the background (a whole day costs no Claude use) and report when it ends. Over 200 tokens: say the
