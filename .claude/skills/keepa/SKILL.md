@@ -54,12 +54,18 @@ title, Fashion rank and group as read that day) and `….offers.json` (sellers /
 | "Who is seller A3R36S…?" | `seller <ID> --go` | 1 each | seconds |
 | "How many does it sell a month?" | `monthly B004XG2RZ8,B00GY6E6UE --go` | 1 a size | seconds |
 | "The top 200 / 10k in Fashion" (all groups — clothes, bags, shoes) | `items --top 10000 --go` | 1 an item | 200: a minute · 10k: ~7 h (overnight) |
+| "Where's the item store up to?" | `items --status` | 0 | seconds |
+| "Take it to 50k" / "refresh anything a month old" | `items --top 50000 --go` · `items --top 200000 --refresh 30 --max 28000 --go` | 1 an item | ~28,800 a day |
 
 - **`items`** (2026-12-13, owner: "I want lists … not restrict myself to shoes … I want data") — Keepa's record for the list's top N:
   rank now / 90-day average, lowest new price, Amazon's price, sellers, "bought in past month" and its change, rank drops (≈ sales —
   useless at the very top, where the rank barely moves), referral fee, listed since, type (SOCKS, SLIPPER, HANDBAG …). NO Buy Box or
-  rating — Keepa charges extra for those. A slim copy of each record is kept (`<list>.items.json`, ~5 KB an item), so a new column
-  costs nothing and a bigger `--top` only buys the items not yet read. Sheet → Downloads.
+  rating — Keepa charges extra for those. A slim copy of each record is kept (`<list>.items/`, one file per 10,000 places, ~2.6 KB an
+  item: 200k ≈ 500 MB), so a new column costs nothing and a bigger `--top` only buys the items not yet read. **Output = ONE CSV per list, no Excel** (owner: "so we know we are always looking at the same data"): `Downloads\Amazon Fashion items <list date>.csv`, the whole store, rewritten every run. Answer the owner's questions from THAT file (Python `csv`, `encoding="utf-8-sig"`) — never a separate pull. If it is open in Excel the rewrite fails: close it, then `items --top 1` (free) rewrites it.
+  **The plan (owner, 2026-12-13):** build the store up a stretch at a time when asked ("take it to 50k") towards the whole 200k (or
+  more), then refresh on request (`--refresh <days>`, `--max` to cap a day's run). Start with `items --status` so the owner hears
+  where it's up to. Run it in the background (a whole day costs no Claude use) and report when it ends. Over 200 tokens: say the
+  cost and time and ask first. A new Fashion list (50 tokens) gets its own store — say so before pulling one mid-build.
 
 - **`brands`** reads each style of the list on Amazon (free, our own access) — brand, Fashion rank today, Amazon's display group —
   and keeps **shoes only** (`--all-groups` for all of Fashion: bags, clothes…). A long run is resumable: run the same command again

@@ -19,8 +19,10 @@ Usage (from bcweb-server):
   node scripts/keepa.js who-sells "<brand>" [--go]               every UK seller of a brand, with business name / address (~60 tokens)
   node scripts/keepa.js seller <SELLERID,…> [--go]               who a seller ID is: name, business, address, top brands (1 each)
   node scripts/keepa.js monthly <ASIN,ASIN,…|file.txt> [--go]    Amazon's "bought in past month" + rank now / 90-day average (1 a size)
-  node scripts/keepa.js items [<list>] [--top 200] [--go]        the list's top N items, ALL of Fashion, with Keepa's data for each
+  node scripts/keepa.js items [<list>] [--top 200] [--refresh 30] [--max 5000] [--go]
+                                                                 the list's top N items, ALL of Fashion, with Keepa's data for each
                                                                  (see ITEMS) → keepa-data/ + Downloads (1 token an item)
+  node scripts/keepa.js items --status                           where the item store is up to (free)
 
 TOKENS: a command that spends tokens says what it will cost and STOPS unless --go is given (owner: "make sure we dont waste the
   calls"). `status` (1 token) needs no --go. utils/keepaApi.js waits for the refill rather than run the balance negative.
@@ -38,10 +40,14 @@ BRANDS: the list's first --top styles (default 200,000 — Keepa's list is one s
   list's count per brand ("did it rank last winter too?").
 ITEMS (owner, 2026-12-13: "I want lists … not restrict myself to shoes … I want data"): the list's first --top items in Keepa's order
   (default 200), every group (clothes, bags, shoes …), each read from Keepa's product data (1 token each, 100 a call; at the Starter
-  plan's 20 a minute, 10k ≈ 8 hours — an overnight job). Kept in keepa-data/<list>.items.json, one record per ASIN, saved after every
-  call so a stopped run carries on and a bigger --top only buys the items not yet read. Per item: rank now / 90-day average, price
-  (Buy Box, Amazon, cheapest new) now / 90-day average, new offers, "bought in past month", rating / reviews (as Keepa last saw
-  them), listed since, category, colour / size, parent. Sheet: one row per item, in Keepa's order.
+  plan's 20 a minute ≈ 28,800 a day: 10k ≈ 7 hours, 200k ≈ 7 days). Per item: rank now / 90-day average, lowest new price, Amazon's
+  price, sellers, "bought in past month" and its change, rank drops, type, listed since, category, colour / size, parent. No Buy Box
+  or rating (Keepa charges extra). THE PLAN (owner, 2026-12-13): build the store up a stretch at a time on request ("take it to 50k")
+  — towards the whole 200k (or more) — then refresh it on request; runs are background scripts, so a whole day costs no Claude use.
+  Store: keepa-data/<list>.items/, one file per 10,000 places, a slim copy of each Keepa record (~2.6 KB) + the day it was read, saved
+  after every call — a stopped run carries on, a bigger --top only buys what isn't read, a new column costs nothing.
+  --refresh D also re-reads items read D+ days ago (top places first); --max caps one run; --status shows where it's up to.
+  Output: ONE CSV per list, Downloads\Amazon Fashion items <list date>.csv — the whole store, rewritten every run (no Excel).
 READ ONLY towards our database (it reads skusummary brands). Writes only keepa-data/ and the spreadsheet in Downloads.
 =======================================================================================================================================
 */
@@ -68,7 +74,7 @@ const fmt = (n) => Number(n).toLocaleString('en-GB');
 const args = process.argv.slice(2);
 const flag = (f) => args.includes(f);
 const opt = (f, d = null) => { const i = args.indexOf(f); return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : d; };
-const VALUE_OPTS = new Set(['--month', '--year', '--group', '--top', '--compare', '--offers-max', '--out', '--max']);
+const VALUE_OPTS = new Set(['--month', '--year', '--group', '--top', '--compare', '--offers-max', '--out', '--max', '--refresh']);
 const positional = args.filter((a, i) => !a.startsWith('--') && !(i > 0 && VALUE_OPTS.has(args[i - 1])));
 
 // A paid command without --go: say what it would cost and stop.
@@ -380,12 +386,20 @@ const CSV = { AMAZON: 0, NEW: 1, SALES: 3, COUNT_NEW: 11 };
 const KEEP = ['asin', 'title', 'brand', 'manufacturer', 'type', 'productType', 'websiteDisplayGroupName', 'websiteDisplayGroup', 'salesRankDisplayGroup',
   'color', 'size', 'style', 'material', 'pattern', 'model', 'partNumber', 'parentAsin', 'parentTitle', 'listedSince', 'trackingSince',
   'monthlySold', 'referralFeePercentage', 'fbaFees', 'rootCategory', 'eanList'];
+// Stats kept per item: the price / rank arrays we read (current + the averages) and every plain number (rank drops, offer counts,
+// monthly-sold change …). Keepa's min / max / in-interval / isLowest arrays (~2 KB an item, never used) are dropped: ~2.6 KB an item kept, 200k ≈ 500 MB.
+const STATS_ARRAYS = ['current', 'avg30', 'avg90', 'avg180', 'avg365', 'outOfStockPercentage90'];
+function slimStats(st = {}) {
+  const o = {};
+  for (const [k, v] of Object.entries(st)) if (STATS_ARRAYS.includes(k) || v === null || typeof v !== 'object') o[k] = v;
+  return o;
+}
 function slim(p) {
   const o = {};
   for (const k of KEEP) if (p[k] !== undefined && p[k] !== null) o[k] = p[k];
-  o.categoryTree = Array.isArray(p.categoryTree) ? p.categoryTree.map((c) => c.name) : [];
-  o.variationCount = Array.isArray(p.variations) ? p.variations.length : 0;
-  o.stats = p.stats || {};
+  o.categoryTree = Array.isArray(p.categoryTree) ? p.categoryTree.map((c) => (typeof c === 'string' ? c : c.name)) : [];
+  o.variationCount = Array.isArray(p.variations) ? p.variations.length : (p.variationCount || 0);
+  o.stats = slimStats(p.stats);
   return o;
 }
 const val = (arr, i) => (Array.isArray(arr) && Number.isFinite(arr[i]) && arr[i] >= 0 ? arr[i] : null);
@@ -404,48 +418,165 @@ function itemRow(p) {
     amazon: pounds(val(st.current, CSV.AMAZON)),
     offers: pos(st.totalOfferCount) ?? val(st.current, CSV.COUNT_NEW),
     monthly: p.monthlySold > 0 ? p.monthlySold : null,
-    monthly_change: Number.isFinite(st.deltaPercent90_monthlySold) ? st.deltaPercent90_monthlySold : null,
+    // Keepa's deltaPercent90_monthlySold runs backwards — (90-day avg − now) / avg: +99 where nothing sells now, −145 = up 145%
+    // (checked on the first 1,300, 2026-12-13: range −619 to +99). Flipped so up is up.
+    monthly_change: Number.isFinite(st.deltaPercent90_monthlySold) ? -st.deltaPercent90_monthlySold : null,
     referral: pos(p.referralFeePercentage),
     listed: p.listedSince > 0 ? keepa.keepaDate(p.listedSince).toISOString().slice(0, 10) : null,
   };
 }
 
+// THE STORE: keepa-data/<list>.items/ — one file per 10,000 places of the list (000001-010000.json …), each { items: { <asin>:
+// { read_on, p } } }. Chunked so a 200k store (~500 MB) is never one file, and a save after each Keepa call rewrites ~26 MB, not all
+// of it. A chunk is loaded, worked and let go, one at a time — memory stays small however big the store gets.
+const CHUNK = 10000;
+const itemsDir = (listFile) => listFile.replace(/\.json$/, '.items');
+const chunkFile = (dir, c) => path.join(dir, `${String(c * CHUNK + 1).padStart(6, '0')}-${String((c + 1) * CHUNK).padStart(6, '0')}.json`);
+const loadChunk = (dir, c) => (fs.existsSync(chunkFile(dir, c)) ? readJson(chunkFile(dir, c)) : { items: {} });
+const daysOld = (d) => Math.floor((Date.parse(londonDay()) - Date.parse(d)) / 86400000);
+
+// The first stores (2026-12-13, 5k) were ONE file, <list>.items.json, with full stats: split into chunks (stats slimmed), then removed.
+function migrateItems(listFile, list) {
+  const old = listFile.replace(/\.json$/, '.items.json');
+  if (!fs.existsSync(old)) return;
+  const dir = itemsDir(listFile);
+  const at = new Map(list.asins.map((a, i) => [a, i]));
+  const chunks = new Map();
+  let n = 0;
+  for (const [a, rec] of Object.entries(readJson(old).items || {})) {
+    if (!rec || !rec.p || !at.has(a)) continue;
+    const c = Math.floor(at.get(a) / CHUNK);
+    if (!chunks.has(c)) chunks.set(c, loadChunk(dir, c));
+    chunks.get(c).items[a] = { read_on: rec.read_on, p: slim(rec.p) };
+    n++;
+  }
+  for (const [c, data] of chunks) writeJson(chunkFile(dir, c), data);
+  fs.unlinkSync(old);
+  console.log(`[keepa] store moved to keepa-data/${path.basename(dir)}/ (${fmt(n)} items, ${chunks.size} chunk${chunks.size === 1 ? '' : 's'})`);
+}
+
+// items --status: where the store is up to, per 10,000 places — read, and how old the readings are. Free (no Keepa call).
+function itemsStatus(listFile, list) {
+  const dir = itemsDir(listFile);
+  console.log(`[keepa] ${list.label || path.basename(listFile)} — ${fmt(list.asins.length)} places in the list; store keepa-data/${path.basename(dir)}/`);
+  let total = 0; let upTo = 0; let oldest = null; let newest = null;
+  const chunks = Math.ceil(list.asins.length / CHUNK);
+  for (let c = 0; c < chunks; c++) {
+    if (!fs.existsSync(chunkFile(dir, c))) continue;
+    const recs = Object.values(loadChunk(dir, c).items);
+    if (!recs.length) continue;
+    const dates = recs.map((r) => r.read_on).sort();
+    total += recs.length;
+    if (recs.length) upTo = c * CHUNK + recs.length;
+    oldest = !oldest || dates[0] < oldest ? dates[0] : oldest;
+    newest = !newest || dates[dates.length - 1] > newest ? dates[dates.length - 1] : newest;
+    console.log(`  places ${fmt(c * CHUNK + 1).padStart(7)}–${fmt((c + 1) * CHUNK).padEnd(7)}  ${fmt(recs.length).padStart(6)} read  ·  read ${dates[0]}${dates[0] !== dates[dates.length - 1] ? ` to ${dates[dates.length - 1]}` : ''}`);
+  }
+  if (!total) { console.log('  nothing read yet — `items --top 1000 --go`'); return; }
+  console.log(`[keepa] ${fmt(total)} items read (to about place ${fmt(upTo)}) · oldest reading ${oldest} (${daysOld(oldest)} days) · newest ${newest}`);
+}
+
 async function items() {
   const listFile = pickList(positional[1]);
   const list = readJson(listFile);
-  const top = Number(opt('--top', 200));
-  const asins = list.asins.slice(0, top);
-  const itemsFile = listFile.replace(/\.json$/, '.items.json');
-  const kept = fs.existsSync(itemsFile) ? readJson(itemsFile) : { pulled_on: londonDay(), items: {} };
-  const todo = asins.filter((a) => !(kept.items[a] && kept.items[a].p));   // no `p` = the first test's format: read again
-  console.log(`[keepa] ${list.label || path.basename(listFile)}: top ${fmt(asins.length)} — ${fmt(asins.length - todo.length)} already read, ${fmt(todo.length)} to read`);
-  if (todo.length) {
-    const mins = Math.ceil(Math.max(0, todo.length - 1200) / 20);   // the bucket's 1,200 go at once, then 20 a minute (Starter)
-    const takes = mins < 2 ? 'a minute or two' : mins < 90 ? `about ${mins} min` : `about ${Math.round(mins / 60)} h`;
-    if (dryRun(`Keepa's data for ${fmt(todo.length)} items (${takes} on the Starter plan)`, todo.length)) return;
-    for (let i = 0; i < todo.length; i += 100) {
-      const got = await keepa.products(todo.slice(i, i + 100), { stats: 90 });
-      for (const p of got) kept.items[p.asin] = { read_on: londonDay(), p: slim(p) };
-      writeJson(itemsFile, kept);
-      console.log(`[keepa] items ${fmt(Math.min(i + 100, todo.length))} / ${fmt(todo.length)}`);
+  migrateItems(listFile, list);
+  if (flag('--status')) { itemsStatus(listFile, list); return; }
+  const top = Math.min(Number(opt('--top', 200)), list.asins.length);
+  const refresh = opt('--refresh') !== null ? Number(opt('--refresh')) : null;     // re-read items read at least this many days ago
+  const max = opt('--max') !== null ? Number(opt('--max')) : Infinity;             // read at most this many this run
+  if (refresh !== null && !(refresh >= 0)) throw new Error('--refresh takes a number of days, e.g. --refresh 30');
+  const dir = itemsDir(listFile);
+  const chunks = Math.ceil(top / CHUNK);
+  const wanted = (rec) => !rec || !rec.p || (refresh !== null && daysOld(rec.read_on) >= refresh);
+
+  // Count first (one chunk at a time), so the dry run can say what it costs.
+  let unread = 0; let stale = 0;
+  for (let c = 0; c < chunks; c++) {
+    const data = loadChunk(dir, c);
+    for (const a of list.asins.slice(c * CHUNK, Math.min((c + 1) * CHUNK, top))) {
+      const rec = data.items[a];
+      if (!rec || !rec.p) unread++;
+      else if (wanted(rec)) stale++;
     }
   }
-  const ours = new Set((await pool.query(`SELECT DISTINCT LOWER(TRIM(brand)) AS b FROM skusummary WHERE COALESCE(TRIM(brand), '') <> ''`)).rows.map((r) => r.b));
-  const rows = asins.map((a, i) => {
-    if (!kept.items[a] || !kept.items[a].p) return null;
-    const r = itemRow(kept.items[a].p);
-    return { place: i + 1, ...r, read_on: kept.items[a].read_on, carry: ours.has(r.brand.trim().toLowerCase()) };
-  }).filter(Boolean);
-  const out = opt('--out') || path.join(os.homedir(), 'Downloads', `Amazon Fashion top ${fmt(top).replace(/,/g, '')} ${list.pulled_on || londonDay()}.xlsx`);
-  const tmp = path.join(os.tmpdir(), `keepa-items-${Date.now()}.json`);
-  fs.writeFileSync(tmp, JSON.stringify({ kind: 'items', title: `Amazon Fashion top ${fmt(top)} — Keepa's Fashion Best Sellers list pulled ${list.pulled_on}`, rows }));
-  if (!process.env.PYTHON_BIN) throw new Error('PYTHON_BIN is not set in .env');
+  const toRead = Math.min(unread + stale, max);
+  console.log(`[keepa] ${list.label || path.basename(listFile)}: top ${fmt(top)} — ${fmt(top - unread)} already read, ${fmt(unread)} not yet`
+    + `${refresh !== null ? `, ${fmt(stale)} read ${refresh}+ days ago` : ''}${toRead < unread + stale ? ` · this run reads ${fmt(toRead)} (--max)` : ''}`);
+  if (toRead) {
+    const mins = Math.ceil(Math.max(0, toRead - 1200) / 20);   // the bucket's 1,200 go at once, then 20 a minute (Starter)
+    const takes = mins < 2 ? 'a minute or two' : mins < 90 ? `about ${mins} min` : `about ${Math.round(mins / 6) / 10} h`;
+    if (dryRun(`Keepa's data for ${fmt(toRead)} items (${takes} on the Starter plan)`, toRead)) return;
+    let done = 0;
+    for (let c = 0; c < chunks && done < toRead; c++) {
+      const data = loadChunk(dir, c);
+      const todo = list.asins.slice(c * CHUNK, Math.min((c + 1) * CHUNK, top)).filter((a) => wanted(data.items[a])).slice(0, toRead - done);
+      for (let i = 0; i < todo.length; i += 100) {
+        const got = await keepa.products(todo.slice(i, i + 100), { stats: 90 });
+        for (const p of got) data.items[p.asin] = { read_on: londonDay(), p: slim(p) };
+        writeJson(chunkFile(dir, c), data);
+        done += Math.min(100, todo.length - i);
+        console.log(`[keepa] items ${fmt(done)} / ${fmt(toRead)}`);
+      }
+    }
+  }
+
+  const out = writeItemsCsv(listFile, list, await ourBrands());
+  console.log(`[keepa] ${fmt(out.rows)} items (the whole store) → ${out.file}`);
+  if (toRead) tokensLine();
+}
+
+async function ourBrands() {
+  return new Set((await pool.query(`SELECT DISTINCT LOWER(TRIM(brand)) AS b FROM skusummary WHERE COALESCE(TRIM(brand), '') <> ''`)).rows.map((r) => r.b));
+}
+
+// THE ITEMS FILE (owner, 2026-12-13: "replace it with the CSV so we know we are always looking at the same data … Python etc can read
+// it easier"): ONE CSV per Fashion list, fixed name, Downloads\Amazon Fashion items <list date>.csv — EVERY item in the store, in the
+// list's order, rewritten after each run (grow or refresh), so the owner and Claude always read the same file. No Excel version.
+// UTF-8 with a BOM (Excel then shows £ and › right), CRLF, every field quoted where needed. Plain numbers: prices in £, no symbols.
+const ITEM_COLS = [
+  ['Place in Keepa list', (r) => r.place], ['Fashion rank now', (r) => r.rank], ['Rank 90-day avg', (r) => r.rank90],
+  ['Brand', (r) => r.brand], ['We carry brand', (r) => (r.carry ? 'Yes' : 'No')], ['Title', (r) => r.title], ['Amazon group', (r) => r.group],
+  ['Type', (r) => r.type], ['Category', (r) => r.category], ['Lowest new GBP now', (r) => r.new_low], ['Lowest new GBP 90-day avg', (r) => r.new_low90],
+  ['Amazon sells GBP', (r) => r.amazon], ['Sellers', (r) => r.offers], ['Bought in past month', (r) => r.monthly],
+  ['Bought % vs 90-day avg (+ = up)', (r) => r.monthly_change], ['Rank drops 30 days', (r) => r.drops30], ['Rank drops 90 days', (r) => r.drops90],
+  ['Referral fee %', (r) => r.referral], ['Listed since', (r) => r.listed], ['Sizes / colours', (r) => r.variations], ['Colour', (r) => r.colour],
+  ['Size', (r) => r.size], ['ASIN', (r) => r.asin], ['Parent ASIN', (r) => r.parent], ['Read on', (r) => r.read_on],
+];
+const csvCell = (v) => {
+  if (v === null || v === undefined) return '';
+  const s = String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+function writeItemsCsv(listFile, list, ours) {
+  const dir = itemsDir(listFile);
+  const file = opt('--out') || path.join(os.homedir(), 'Downloads', `Amazon Fashion items ${list.pulled_on || path.basename(listFile, '.json')}.csv`);
+  const tmpFile = `${file}.tmp`;
+  const fd = fs.openSync(tmpFile, 'w');
+  let rows = 0;
   try {
-    const { stdout } = await execFile(process.env.PYTHON_BIN, [path.join(__dirname, 'keepa-xlsx.py'), tmp, out], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-    process.stdout.write(stdout);
-  } finally { fs.unlinkSync(tmp); }
-  console.log(`[keepa] ${fmt(rows.length)} items → ${out}`);
-  if (todo.length) tokensLine();
+    fs.writeSync(fd, `﻿${ITEM_COLS.map(([h]) => csvCell(h)).join(',')}\r\n`);
+    for (let c = 0; c < Math.ceil(list.asins.length / CHUNK); c++) {
+      if (!fs.existsSync(chunkFile(dir, c))) continue;
+      const data = loadChunk(dir, c);
+      const lines = [];
+      list.asins.slice(c * CHUNK, (c + 1) * CHUNK).forEach((a, j) => {
+        const rec = data.items[a];
+        if (!rec || !rec.p) return;
+        const r = itemRow(rec.p);
+        const row = { place: c * CHUNK + j + 1, ...r, read_on: rec.read_on, carry: ours.has(r.brand.trim().toLowerCase()) };
+        lines.push(ITEM_COLS.map(([, f]) => csvCell(f(row))).join(','));
+      });
+      if (lines.length) fs.writeSync(fd, `${lines.join('\r\n')}\r\n`);
+      rows += lines.length;
+    }
+  } finally { fs.closeSync(fd); }
+  try {
+    fs.renameSync(tmpFile, file);   // whole file or nothing
+  } catch (err) {
+    fs.unlinkSync(tmpFile);
+    throw new Error(`${path.basename(file)} is open (Excel?) — close it and run \`node scripts/keepa.js items --top 1\` to rewrite it (free; the data is saved)`);
+  }
+  return { file, rows };
 }
 
 async function main() {
