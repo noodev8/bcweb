@@ -34,7 +34,7 @@ Request Payload:
 }
 
 Success Response (enable):
-{ "return_code": "SUCCESS", "groupid": "...", "shopify": true, "push": { "productId": "gid://...", "handle": "...", "variantCount": 11, "isNew": true } }
+{ "return_code": "SUCCESS", "groupid": "...", "shopify": true, "push": { "productId": "gid://...", "handle": "...", "variantCount": 11, "isNew": true, "colour": "Navy" } }
 Success Response (disable):
 { "return_code": "SUCCESS", "groupid": "...", "shopify": false }
 =======================================================================================================================================

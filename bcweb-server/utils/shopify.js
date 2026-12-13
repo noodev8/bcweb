@@ -35,6 +35,7 @@ Purpose: The ONE place the bcweb server talks to the Shopify Admin API. Mirrors 
 const { query } = require('../database');
 const { safeNumeric } = require('./sql');
 const { activeSizePrices } = require('./sizePrice');
+const { colourFromTitle, colourMetafield } = require('./shopifyColour');
 const config = require('../config/config');
 const logger = require('./logger');
 
@@ -522,14 +523,49 @@ async function upsertProduct(groupid, { status = 'ACTIVE', dropMediaIds = [] } =
   let publishResult = null;
   if (isNew) publishResult = await publishToAllChannels(shopProduct.id);
 
+  // The shop's Colour filter value (custom.colour), from the title — ON CREATE ONLY, so a colour picked by hand in Shopify is never
+  // overwritten by a later price / image push (rule: utils/shopifyColour.js, THE copy). Best-effort like the publish: a failure here
+  // leaves the product live with a blank colour, to be typed in Shopify as before.
+  let colour;
+  if (isNew) colour = await setColourOnCreate(shopProduct.id, product.title);
+
   logger.info(`[shopify] upsert ${groupid}: ${isNew ? 'CREATED' : 'updated'} product ${shopProduct.id}, ${returnedVariants.length} variants, ${linked} links cached`);
   return {
     productId: shopProduct.id,
     handle: shopProduct.handle,
     variantCount: returnedVariants.length,
     isNew,
-    published: publishResult
+    published: publishResult,
+    ...(isNew ? { colour } : {})        // the Colour filter value set on a create; null = none found in the title (type it in Shopify)
   };
+}
+
+const METAFIELDS_SET_MUTATION = `
+  mutation metafieldsSet($m: [MetafieldsSetInput!]!) {
+    metafieldsSet(metafields: $m) { metafields { id } userErrors { field message } }
+  }
+`;
+
+/*
+ * setColourOnCreate(productId, title)
+ * Sets a new product's custom.colour from its title (utils/shopifyColour.js). Returns the colour set, or null when the title names none
+ * or the write failed — never throws, so the create it follows still succeeds.
+ */
+async function setColourOnCreate(productId, title) {
+  const colour = colourFromTitle(title);
+  if (!colour) {
+    logger.info(`[shopify] ${productId}: no colour in the title "${title}" — Colour filter left blank`);
+    return null;
+  }
+  try {
+    const data = await shopifyGraphQL(METAFIELDS_SET_MUTATION, { m: [colourMetafield(productId, colour)] });
+    const errs = (data.metafieldsSet && data.metafieldsSet.userErrors) || [];
+    if (errs.length) throw new Error(errs.map((e) => e.message).join('; '));
+    return colour;
+  } catch (err) {
+    logger.error(`[shopify] ${productId}: failed to set colour ${colour}: ${err.message}`);
+    return null;
+  }
 }
 
 const PRODUCT_DELETE_MUTATION = `
