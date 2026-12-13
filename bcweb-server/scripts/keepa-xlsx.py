@@ -93,6 +93,22 @@ if d['kind'] == 'brands':
           {1: '#,##0', 5: '#,##0'}, freeze='B2')
     carry = sum(1 for b in d['brands'] if b['carry'])
     print(f"[keepa] sheet: {len(d['brands'])} brands ({len(d['brands']) - carry} we don't carry), {len(d['styles'])} styles")
+elif d['kind'] == 'items':
+    ws = wb.active
+    ws.title = 'Items'
+    cols = [('Place in Keepa list', 9), ('Fashion rank now', 10), ('Rank 90-day avg', 10), ('Brand', 20), ('We carry brand', 8),
+            ('Title', 60), ('Amazon group', 12), ('Type', 14), ('Category', 40), ('Lowest new £ now', 9), ('Lowest new £ 90-day avg', 9),
+            ('Amazon sells £', 9), ('Sellers', 7), ('Bought in past month', 9), ('Bought: change on 90 days %', 9),
+            ('Rank drops 30 days', 8), ('Rank drops 90 days', 8), ('Referral fee %', 7), ('Listed since', 11), ('Sizes / colours', 8),
+            ('Colour', 14), ('Size', 12), ('ASIN', 13), ('Parent ASIN', 13)]
+    rows = [[r['place'], r['rank'], r['rank90'], r['brand'], 'Yes' if r['carry'] else 'No', r['title'], r['group'], r['type'], r['category'],
+             r['new_low'], r['new_low90'], r['amazon'], r['offers'], r['monthly'], r['monthly_change'], r['drops30'], r['drops90'],
+             r['referral'], r['listed'], r['variations'], r['colour'], r['size'], r['asin'], r['parent']] for r in d['rows']]
+    sheet(ws, f"{d['title']}. One row per item, in Keepa's order. Rank = Amazon's Fashion rank (Keepa). Lowest new = the cheapest new offer "
+              f"(stands in for the Buy Box, which Keepa charges extra for). Bought in past month = Amazon's own figure (a floor: 50 = 50+), "
+              f"blank = Amazon shows none. Rank drops = times the rank jumped up, roughly one sale each. Read only.",
+          cols, rows, {1: '#,##0', 2: '#,##0', 3: '#,##0', 10: '0.00', 11: '0.00', 12: '0.00', 14: '#,##0', 16: '#,##0', 17: '#,##0'}, freeze='D3')
+    print(f"[keepa] sheet: {len(rows)} items")
 else:
     ws = wb.active
     ws.title = 'Brands'

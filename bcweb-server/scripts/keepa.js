@@ -19,6 +19,8 @@ Usage (from bcweb-server):
   node scripts/keepa.js who-sells "<brand>" [--go]               every UK seller of a brand, with business name / address (~60 tokens)
   node scripts/keepa.js seller <SELLERID,…> [--go]               who a seller ID is: name, business, address, top brands (1 each)
   node scripts/keepa.js monthly <ASIN,ASIN,…|file.txt> [--go]    Amazon's "bought in past month" + rank now / 90-day average (1 a size)
+  node scripts/keepa.js items [<list>] [--top 200] [--go]        the list's top N items, ALL of Fashion, with Keepa's data for each
+                                                                 (see ITEMS) → keepa-data/ + Downloads (1 token an item)
 
 TOKENS: a command that spends tokens says what it will cost and STOPS unless --go is given (owner: "make sure we dont waste the
   calls"). `status` (1 token) needs no --go. utils/keepaApi.js waits for the refill rather than run the balance negative.
@@ -34,6 +36,12 @@ BRANDS: the list's first --top styles (default 200,000 — Keepa's list is one s
   offers read (Buy Box, FBA / FBM sellers, Amazon itself — utils/amzProspectRead.js → readOffers; 20 a batch, 11 s apart) — ONE seller
   is usually the brand selling its own stock (nothing to buy wholesale), several is the sign others buy it in. --compare adds a past
   list's count per brand ("did it rank last winter too?").
+ITEMS (owner, 2026-12-13: "I want lists … not restrict myself to shoes … I want data"): the list's first --top items in Keepa's order
+  (default 200), every group (clothes, bags, shoes …), each read from Keepa's product data (1 token each, 100 a call; at the Starter
+  plan's 20 a minute, 10k ≈ 8 hours — an overnight job). Kept in keepa-data/<list>.items.json, one record per ASIN, saved after every
+  call so a stopped run carries on and a bigger --top only buys the items not yet read. Per item: rank now / 90-day average, price
+  (Buy Box, Amazon, cheapest new) now / 90-day average, new offers, "bought in past month", rating / reviews (as Keepa last saw
+  them), listed since, category, colour / size, parent. Sheet: one row per item, in Keepa's order.
 READ ONLY towards our database (it reads skusummary brands). Writes only keepa-data/ and the spreadsheet in Downloads.
 =======================================================================================================================================
 */
@@ -88,7 +96,7 @@ async function status() {
 function lists() {
   if (!fs.existsSync(STORE_DIR)) { console.log('[keepa] nothing stored yet on this machine (keepa-data/ is empty)'); return; }
   for (const f of fs.readdirSync(STORE_DIR).sort()) {
-    if (!/\.json$/.test(f) || /\.(amazon|offers)\.json$/.test(f) || f === 'categories.json') continue;
+    if (!/\.json$/.test(f) || /\.(amazon|offers|items)\.json$/.test(f) || f === 'categories.json') continue;
     const d = readJson(store(f));
     const base = f.replace(/\.json$/, '');
     const am = fs.existsSync(store(`${base}.amazon.json`)) ? Object.keys(readJson(store(`${base}.amazon.json`)).items || {}).length : 0;
@@ -363,9 +371,86 @@ async function monthly() {
   tokensLine();
 }
 
+// ---- items: the list's top N with Keepa's product data --------------------------------------------------------------------------
+// Keepa product fields (docs: product object). stats.current / avg90 are indexed by Keepa's csv types; prices are in pence, -1 = none.
+// The basic read (1 token) has NO Buy Box (Keepa's buybox option, +2 tokens an item) and no rating / reviews (rating option) — both
+// left out on purpose (2026-12-13 test: they came back empty); the lowest new price stands in for the Buy Box.
+// Each item keeps a slim copy of Keepa's record (`p`: the fields below + stats), so a column added later costs nothing to fill.
+const CSV = { AMAZON: 0, NEW: 1, SALES: 3, COUNT_NEW: 11 };
+const KEEP = ['asin', 'title', 'brand', 'manufacturer', 'type', 'productType', 'websiteDisplayGroupName', 'websiteDisplayGroup', 'salesRankDisplayGroup',
+  'color', 'size', 'style', 'material', 'pattern', 'model', 'partNumber', 'parentAsin', 'parentTitle', 'listedSince', 'trackingSince',
+  'monthlySold', 'referralFeePercentage', 'fbaFees', 'rootCategory', 'eanList'];
+function slim(p) {
+  const o = {};
+  for (const k of KEEP) if (p[k] !== undefined && p[k] !== null) o[k] = p[k];
+  o.categoryTree = Array.isArray(p.categoryTree) ? p.categoryTree.map((c) => c.name) : [];
+  o.variationCount = Array.isArray(p.variations) ? p.variations.length : 0;
+  o.stats = p.stats || {};
+  return o;
+}
+const val = (arr, i) => (Array.isArray(arr) && Number.isFinite(arr[i]) && arr[i] >= 0 ? arr[i] : null);
+const pos = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
+const pounds = (p) => (p === null ? null : Math.round(p) / 100);
+function itemRow(p) {
+  const st = p.stats || {};
+  return {
+    asin: p.asin, brand: p.brand || p.manufacturer || '', title: p.title || '',
+    group: p.websiteDisplayGroupName || p.websiteDisplayGroup || p.salesRankDisplayGroup || '', type: p.type || p.productType || '',
+    category: (p.categoryTree || []).slice(1).join(' › '), colour: p.color || '', size: p.size || '', parent: p.parentAsin || '',
+    variations: p.variationCount || null,
+    rank: val(st.current, CSV.SALES), rank90: val(st.avg90, CSV.SALES),
+    drops30: pos(st.salesRankDrops30), drops90: pos(st.salesRankDrops90),
+    new_low: pounds(val(st.current, CSV.NEW)), new_low90: pounds(val(st.avg90, CSV.NEW)),
+    amazon: pounds(val(st.current, CSV.AMAZON)),
+    offers: pos(st.totalOfferCount) ?? val(st.current, CSV.COUNT_NEW),
+    monthly: p.monthlySold > 0 ? p.monthlySold : null,
+    monthly_change: Number.isFinite(st.deltaPercent90_monthlySold) ? st.deltaPercent90_monthlySold : null,
+    referral: pos(p.referralFeePercentage),
+    listed: p.listedSince > 0 ? keepa.keepaDate(p.listedSince).toISOString().slice(0, 10) : null,
+  };
+}
+
+async function items() {
+  const listFile = pickList(positional[1]);
+  const list = readJson(listFile);
+  const top = Number(opt('--top', 200));
+  const asins = list.asins.slice(0, top);
+  const itemsFile = listFile.replace(/\.json$/, '.items.json');
+  const kept = fs.existsSync(itemsFile) ? readJson(itemsFile) : { pulled_on: londonDay(), items: {} };
+  const todo = asins.filter((a) => !(kept.items[a] && kept.items[a].p));   // no `p` = the first test's format: read again
+  console.log(`[keepa] ${list.label || path.basename(listFile)}: top ${fmt(asins.length)} — ${fmt(asins.length - todo.length)} already read, ${fmt(todo.length)} to read`);
+  if (todo.length) {
+    const mins = Math.ceil(Math.max(0, todo.length - 1200) / 20);   // the bucket's 1,200 go at once, then 20 a minute (Starter)
+    const takes = mins < 2 ? 'a minute or two' : mins < 90 ? `about ${mins} min` : `about ${Math.round(mins / 60)} h`;
+    if (dryRun(`Keepa's data for ${fmt(todo.length)} items (${takes} on the Starter plan)`, todo.length)) return;
+    for (let i = 0; i < todo.length; i += 100) {
+      const got = await keepa.products(todo.slice(i, i + 100), { stats: 90 });
+      for (const p of got) kept.items[p.asin] = { read_on: londonDay(), p: slim(p) };
+      writeJson(itemsFile, kept);
+      console.log(`[keepa] items ${fmt(Math.min(i + 100, todo.length))} / ${fmt(todo.length)}`);
+    }
+  }
+  const ours = new Set((await pool.query(`SELECT DISTINCT LOWER(TRIM(brand)) AS b FROM skusummary WHERE COALESCE(TRIM(brand), '') <> ''`)).rows.map((r) => r.b));
+  const rows = asins.map((a, i) => {
+    if (!kept.items[a] || !kept.items[a].p) return null;
+    const r = itemRow(kept.items[a].p);
+    return { place: i + 1, ...r, read_on: kept.items[a].read_on, carry: ours.has(r.brand.trim().toLowerCase()) };
+  }).filter(Boolean);
+  const out = opt('--out') || path.join(os.homedir(), 'Downloads', `Amazon Fashion top ${fmt(top).replace(/,/g, '')} ${list.pulled_on || londonDay()}.xlsx`);
+  const tmp = path.join(os.tmpdir(), `keepa-items-${Date.now()}.json`);
+  fs.writeFileSync(tmp, JSON.stringify({ kind: 'items', title: `Amazon Fashion top ${fmt(top)} — Keepa's Fashion Best Sellers list pulled ${list.pulled_on}`, rows }));
+  if (!process.env.PYTHON_BIN) throw new Error('PYTHON_BIN is not set in .env');
+  try {
+    const { stdout } = await execFile(process.env.PYTHON_BIN, [path.join(__dirname, 'keepa-xlsx.py'), tmp, out], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+    process.stdout.write(stdout);
+  } finally { fs.unlinkSync(tmp); }
+  console.log(`[keepa] ${fmt(rows.length)} items → ${out}`);
+  if (todo.length) tokensLine();
+}
+
 async function main() {
   const cmd = positional[0];
-  const cmds = { status, lists, fashion, brands, shops, 'who-sells': whoSells, seller, monthly };
+  const cmds = { status, lists, fashion, brands, shops, 'who-sells': whoSells, seller, monthly, items };
   if (!cmds[cmd]) throw new Error(`usage: node scripts/keepa.js <${Object.keys(cmds).join('|')}> … (see the header)`);
   await cmds[cmd]();
 }

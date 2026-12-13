@@ -53,6 +53,13 @@ title, Fashion rank and group as read that day) and `….offers.json` (sellers /
 | "Who sells Shepherd?" | `who-sells "Shepherd" --go` | ~60 | a minute |
 | "Who is seller A3R36S…?" | `seller <ID> --go` | 1 each | seconds |
 | "How many does it sell a month?" | `monthly B004XG2RZ8,B00GY6E6UE --go` | 1 a size | seconds |
+| "The top 200 / 10k in Fashion" (all groups — clothes, bags, shoes) | `items --top 10000 --go` | 1 an item | 200: a minute · 10k: ~7 h (overnight) |
+
+- **`items`** (2026-12-13, owner: "I want lists … not restrict myself to shoes … I want data") — Keepa's record for the list's top N:
+  rank now / 90-day average, lowest new price, Amazon's price, sellers, "bought in past month" and its change, rank drops (≈ sales —
+  useless at the very top, where the rank barely moves), referral fee, listed since, type (SOCKS, SLIPPER, HANDBAG …). NO Buy Box or
+  rating — Keepa charges extra for those. A slim copy of each record is kept (`<list>.items.json`, ~5 KB an item), so a new column
+  costs nothing and a bigger `--top` only buys the items not yet read. Sheet → Downloads.
 
 - **`brands`** reads each style of the list on Amazon (free, our own access) — brand, Fashion rank today, Amazon's display group —
   and keeps **shoes only** (`--all-groups` for all of Fashion: bags, clothes…). A long run is resumable: run the same command again
