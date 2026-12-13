@@ -24,13 +24,15 @@ Usage (from bcweb-server):
                                                                  (see ITEMS) → keepa-data/ + Downloads (1 token an item)
   node scripts/keepa.js items --status                           where the item store is up to (free)
   node scripts/keepa.js items --csv                              a CSV extract from the database — ONLY when the owner asks (free)
-  node scripts/keepa.js items --rank-today                       FREE — every stored item's Fashion rank today, from our own Amazon
-                                                                 access (works with Keepa off; see RANK TODAY), then the CSV
+  node scripts/keepa.js items --rank-today                       FREE — names (brand, title, group) + rank for every place with no name yet
+                                                                 access (works with Keepa off; see RANK TODAY); --from / --to = a band
+  node scripts/keepa.js items --prices [--from 1 --to 50000]     FREE — Buy Box price, new offers and rank for a band of places (default
+                                                                 the whole list), our own Amazon access — 500k ≈ 14 h (see PRICE AND SELLERS)
 
 RUN / WATCH / STOP (owner, 2026-12-13: "start and stop it and watch its position and progress … rather than saying do 2k while I
   sleep"): the long run is `items --top 500000 --go` — it reads until stopped or done; each batch prints the time, count and place
   reached; `items --status` shows the position from any machine (the database). Stop = Ctrl+C / close the window, or create the file
-  keepa-data/STOP (how Claude or the VPS stops it): at once while waiting for tokens, else after the batch in hand is saved. The same
+  keepa-data/STOP (every run) or STOP-prices / STOP-ranks / STOP-items (one kind) — how Claude or the VPS stops it: at once while waiting for tokens, else after the batch in hand is saved. The same
   command again carries on. Saves are whole-file-or-nothing and database writes are transactions — a stop never half-saves.
 TOKENS: a command that spends tokens says what it will cost and STOPS unless --go is given (owner: "make sure we dont waste the
   calls"). `status` (1 token) needs no --go. utils/keepaApi.js waits for the refill rather than run the balance negative.
@@ -104,19 +106,24 @@ function askStop(why) {
   console.log('[keepa] stopping after this batch is saved …');
 }
 for (const sig of ['SIGINT', 'SIGHUP', 'SIGBREAK', 'SIGTERM']) process.on(sig, () => askStop(sig === 'SIGINT' ? 'Ctrl+C' : sig));
-// THE STOP FILE — keepa-data/STOP: how Claude (or anyone without the window, e.g. on the VPS) stops a background run cleanly
-// ("stop the Keepa run" = create the file). Looked for every 5 s; removed when the run stops, and at the start of a run (an old one
-// must not stop a new run). Long-running commands only (items, brands) — see watchStopFile.
-const STOP_FILE = path.join(STORE_DIR, 'STOP');
-function watchStopFile() {
-  if (fs.existsSync(STOP_FILE)) { fs.unlinkSync(STOP_FILE); console.log('[keepa] an old STOP file was removed'); }
-  const t = setInterval(() => {
-    if (!fs.existsSync(STOP_FILE)) return;
-    try { fs.unlinkSync(STOP_FILE); } catch { /* already gone */ }
-    clearInterval(t);
-    askStop('STOP file');
+// THE STOP FILES — how Claude (or anyone without the window, e.g. on the VPS) stops a background run cleanly. In keepa-data/:
+//   STOP            stops EVERY run (two can run side by side: names / ranks and prices)
+//   STOP-<kind>     stops only that kind: STOP-prices (items --prices), STOP-ranks (items --rank-today), STOP-items (the Keepa
+//                   item read), STOP-brands (brands)
+// Looked for every 5 s and LEFT in place (so every run sees it); a run removes the stop files that concern it when it STARTS, so an
+// old one never stops a new run. Long-running commands only (items, brands).
+let stopTimer = null;
+function watchStopFile(kind) {
+  const files = [path.join(STORE_DIR, 'STOP'), path.join(STORE_DIR, `STOP-${kind}`)];
+  for (const f of files) if (fs.existsSync(f)) { fs.unlinkSync(f); console.log(`[keepa] an old ${path.basename(f)} file was removed`); }
+  if (stopTimer) clearInterval(stopTimer);
+  stopTimer = setInterval(() => {
+    const hit = files.find((f) => fs.existsSync(f));
+    if (!hit) return;
+    clearInterval(stopTimer);
+    askStop(`${path.basename(hit)} file`);
   }, 5000);
-  t.unref();
+  stopTimer.unref();
 }
 const BANDS = [10000, 50000, 100000, 200000];
 const fmt = (n) => Number(n).toLocaleString('en-GB');
@@ -272,7 +279,7 @@ async function readOnAmazon(listFile, asins) {
 }
 
 async function brands() {
-  watchStopFile();
+  watchStopFile('brands');
   const listFile = await pickList(positional[1]);
   const list = await getList(listFile);
   const top = Number(opt('--top', 200000));
@@ -619,7 +626,7 @@ async function loadDb(listFile, list) {
 }
 
 async function items() {
-  watchStopFile();
+  watchStopFile(flag('--prices') ? 'prices' : flag('--rank-today') ? 'ranks' : 'items');
   const listFile = await pickList(positional[1]);
   const list = await getList(listFile);
   const name = listName(listFile);
@@ -629,6 +636,7 @@ async function items() {
   if (flag('--csv')) { await writeAndSay(listFile, list); return; }
   if (flag('--load-db')) { await loadDb(listFile, list); return; }
   if (flag('--rank-today')) { await rankToday(listFile, list); return; }
+  if (flag('--prices')) { await readPrices(listFile, list); return; }
   const top = Math.min(Number(opt('--top', 200)), list.asins.length);
   const refresh = opt('--refresh') !== null ? Number(opt('--refresh')) : null;     // re-read items read at least this many days ago
   const max = opt('--max') !== null ? Number(opt('--max')) : Infinity;             // read at most this many this run
@@ -685,7 +693,9 @@ async function writeAndSay(listFile, list) {
 // RANK TODAY (owner, 2026-12-13: "We can find out the rank ourselves"): Fashion rank from OUR Amazon access — free, no Keepa — so
 // ranks stay current between Keepa subscriptions (Keepa is needed only for sales figures and new entrants). Every reading is kept
 // (fashion_rank, source 'amazon') — the history the owner wants ("we might see the rank change over 5 or 6 times").
-//   items --rank-today                     every item with Keepa figures
+//   items --rank-today                     every place of the list with NO NAME yet (no fashion_item title) — the names read: after
+//                                          a new list, only the new entrants are read (owner, 2026-12-13: refresh later = new names
+//                                          only; prices / ranks of the whole list come from `items --prices`)
 //   items --rank-today --from 190000 --to 195000   any band of the list's places, read or not (new items get a fashion_item row
 //                                          from the same call: brand, title, group)
 // Skips what was already read today. 20 an Amazon call, 600 ms apart (~18 a second: 5k ≈ 5 min, 200k ≈ 3 h), saved every 100 calls.
@@ -701,11 +711,15 @@ async function rankToday(listFile, list) {
     console.log(`[keepa] rank today for places ${fmt(from)}–${fmt(to)}`);
   } else {
     asins = (await pool.query(
-      `SELECT i.asin FROM fashion_item i WHERE i.list_name = $1 AND EXISTS (SELECT 1 FROM fashion_keepa_read k WHERE k.asin = i.asin)
-        ORDER BY i.list_place`, [name])).rows.map((r) => r.asin);
+      `SELECT l.asin FROM fashion_list l LEFT JOIN fashion_item i ON i.asin = l.asin
+        WHERE l.list_name = $1 AND (i.asin IS NULL OR i.title IS NULL) ORDER BY l.place`, [name])).rows.map((r) => r.asin);
+    console.log(`[keepa] names for every place of ${name} that has none yet`);
   }
+  // Done = ranked today AND has its name (a fashion_item row). The price read also saves a rank but no name — running side by side,
+  // a place the price read reached first must still get its name here.
   const done = new Set((await pool.query(
-    `SELECT asin FROM fashion_rank WHERE source = 'amazon' AND read_on = $1 AND asin = ANY($2)`, [today, asins])).rows.map((r) => r.asin));
+    `SELECT r.asin FROM fashion_rank r JOIN fashion_item i ON i.asin = r.asin
+      WHERE r.source = 'amazon' AND r.read_on = $1 AND r.asin = ANY($2)`, [today, asins])).rows.map((r) => r.asin));
   const todo = asins.filter((a) => !done.has(a));
   console.log(`[keepa] rank today (free, our Amazon access): ${fmt(asins.length)} items, ${fmt(todo.length)} not read today`
     + `${todo.length ? ` — about ${Math.max(1, Math.ceil(todo.length / 18 / 60))} min` : ''}`);
@@ -732,6 +746,63 @@ async function rankToday(listFile, list) {
   }
 }
 
+// PRICE AND SELLERS (owner, 2026-12-13: "500k products with their titles, rank and price and sellers" — no more Keepa): our own
+// Amazon access, getCompetitivePricing — 20 items a call, ~0.5 calls a second (Amazon's published limit), so ~10 items a second:
+// 500k ≈ 14 h. Its OWN rate limit: the hourly Buy Box read, Prospects and the supplier scans use the offers call, which this never
+// touches (owner chose this over the offers call for that reason — a 3-day offers scan would starve the Buy Box screen).
+// One call gives the Buy Box price (postage in), the number of new offers and the Fashion rank: price → fashion_price_read, rank →
+// fashion_rank (source 'amazon'). No FBA / self-post split and no "Amazon sells" — the offers call gives those for a shortlist.
+//   items --prices                                  every place in the list
+//   items --prices --from 1 --to 50000             a band of places
+// Skips what was price-read today. Saved every 50 calls (1,000 items); stops cleanly like every long run (Ctrl+C / STOP file).
+const PRICE_GAP_MS = 2100;
+async function readPrices(listFile, list) {
+  const today = londonDay();
+  const from = Math.max(1, Number(opt('--from', 1)));
+  const to = Math.min(list.asins.length, Number(opt('--to', list.asins.length)));
+  if (!(from <= to)) throw new Error('--from / --to are places in the list, e.g. --from 1 --to 50000');
+  const band = list.asins.slice(from - 1, to);
+  const done = new Set();
+  for (let i = 0; i < band.length; i += 20000) for (const a of await fstore.pricesReadOn(today, band.slice(i, i + 20000))) done.add(a);
+  const todo = band.filter((a) => !done.has(a));
+  const hours = todo.length / 20 * PRICE_GAP_MS / 3600000;
+  console.log(`[keepa] price and sellers (free, our Amazon access) for places ${fmt(from)}–${fmt(to)}: ${fmt(band.length)} items, `
+    + `${fmt(todo.length)} not read today${todo.length ? ` — about ${hours < 1 ? `${Math.ceil(hours * 60)} min` : `${Math.round(hours * 10) / 10} h`}` : ''}`);
+  const mkt = sp.marketplaceId();
+  const amt = (m) => (m && Number.isFinite(Number(m.Amount)) ? Math.round(Number(m.Amount) * 100) / 100 : null);
+  let prices = []; let ranks = [];
+  for (let i = 0, n = 0; i < todo.length; i += 20, n++) {
+    const part = todo.slice(i, i + 20);
+    const t0 = Date.now();
+    try {
+      const res = await sp.spGet('/products/pricing/v0/competitivePrice', { MarketplaceId: mkt, ItemType: 'Asin', Asins: part });
+      const got = new Set();
+      for (const it of res.payload || []) {
+        const a = it.ASIN;
+        got.add(a);
+        if (it.status !== 'Success' || !it.Product) { prices.push({ asin: a, read_on: today, buybox: null, offers: null, ours: null }); continue; }
+        const cp = it.Product.CompetitivePricing || {};
+        const bb = (cp.CompetitivePrices || []).find((c) => String(c.CompetitivePriceId) === '1' && String(c.condition).toLowerCase() === 'new');
+        const nw = (cp.NumberOfOfferListings || []).find((c) => String(c.condition).toLowerCase() === 'new');
+        const fr = (it.Product.SalesRankings || []).find((r) => r.ProductCategoryId === 'fashion_display_on_website');
+        prices.push({ asin: a, read_on: today, buybox: bb ? amt(bb.Price && bb.Price.LandedPrice) : null, offers: nw ? Number(nw.Count) || 0 : 0,
+          ours: bb ? !!bb.belongsToRequester : null });
+        ranks.push({ asin: a, read_on: today, source: 'amazon', rank: fr ? Number(fr.Rank) : null });
+      }
+      for (const a of part) if (!got.has(a)) prices.push({ asin: a, read_on: today, buybox: null, offers: null, ours: null });
+    } catch (err) { console.log(`[keepa] Amazon pricing call failed (${err.message}) — those items are read on the next run`); }
+    if (n % 50 === 49 || i + 20 >= todo.length) {
+      await guard(async () => { await fstore.savePriceReads(prices); await fstore.saveRanks(ranks); });
+      prices = []; ranks = [];
+      console.log(`[keepa] ${new Date().toLocaleTimeString('en-GB', { timeZone: 'Europe/London' })} prices ${fmt(Math.min(i + 20, todo.length))} / ${fmt(todo.length)} `
+        + `· up to place ${fmt(placeOf(list, part[part.length - 1]))}`);
+      if (stopAsked) stopNow();
+    }
+    const wait = PRICE_GAP_MS - (Date.now() - t0);
+    if (wait > 0) await sp.sleep(wait);
+  }
+}
+
 async function ourBrands() {
   return new Set((await pool.query(`SELECT DISTINCT LOWER(TRIM(brand)) AS b FROM skusummary WHERE COALESCE(TRIM(brand), '') <> ''`)).rows.map((r) => r.b));
 }
@@ -741,14 +812,15 @@ async function ourBrands() {
 // KEEPA FIGURES, in the list's order, from the DATABASE, rewritten after each run, so the owner and Claude always read the same file.
 // UTF-8 with a BOM (Excel then shows £ and › right), CRLF, quoted where needed. Plain numbers: prices in £, no symbols.
 const ITEM_COLS = [
-  ['Place in Keepa list', (r) => r.list_place], ['Rank today (our Amazon read)', (r) => r.rank_today], ['Rank today read on', (r) => r.rank_today_on],
-  ['Keepa rank (on Read on)', (r) => r.rank], ['Keepa rank 90-day avg', (r) => r.rank90],
+  ['Place in Keepa list', (r) => r.list_place], ['Rank today (our Amazon read)', (r) => r.rank_today], ['Rank read on', (r) => r.rank_today_on],
+  ['Buy Box GBP (our Amazon read)', (r) => r.our_buybox], ['New offers (our Amazon read)', (r) => r.our_offers], ['Price read on', (r) => r.price_read_on],
   ['Brand', (r) => r.brand], ['We carry brand', (r) => (r.carry ? 'Yes' : 'No')], ['Title', (r) => r.title], ['Amazon group', (r) => r.amazon_group],
-  ['Type', (r) => r.item_type], ['Category', (r) => r.category], ['Lowest new GBP now', (r) => r.new_low], ['Lowest new GBP 90-day avg', (r) => r.new_low90],
-  ['Amazon sells GBP', (r) => r.amazon_price], ['Sellers', (r) => r.offers], ['Bought in past month', (r) => r.monthly_sold],
-  ['Bought % vs 90-day avg (+ = up)', (r) => r.monthly_change], ['Rank drops 30 days', (r) => r.drops30], ['Rank drops 90 days', (r) => r.drops90],
-  ['Referral fee %', (r) => r.referral_pct], ['Listed since', (r) => r.listed_since_text], ['Sizes / colours', (r) => r.variations], ['Colour', (r) => r.colour],
-  ['Size', (r) => r.size], ['ASIN', (r) => r.asin], ['Parent ASIN', (r) => r.parent_asin], ['Read on', (r) => r.keepa_read_on],
+  ['Type (Keepa)', (r) => r.item_type], ['Category (Keepa)', (r) => r.category],
+  ['Keepa rank', (r) => r.rank], ['Keepa rank 90-day avg', (r) => r.rank90], ['Keepa lowest new GBP', (r) => r.new_low], ['Keepa lowest new GBP 90-day avg', (r) => r.new_low90],
+  ['Keepa Amazon sells GBP', (r) => r.amazon_price], ['Keepa sellers', (r) => r.offers], ['Keepa bought in past month', (r) => r.monthly_sold],
+  ['Keepa bought % vs 90-day avg (+ = up)', (r) => r.monthly_change], ['Keepa rank drops 30 days', (r) => r.drops30], ['Keepa rank drops 90 days', (r) => r.drops90],
+  ['Keepa referral fee %', (r) => r.referral_pct], ['Keepa listed since', (r) => r.listed_since_text], ['Keepa sizes / colours', (r) => r.variations],
+  ['Keepa colour', (r) => r.colour], ['Keepa size', (r) => r.size], ['ASIN', (r) => r.asin], ['Keepa parent ASIN', (r) => r.parent_asin], ['Keepa read on', (r) => r.keepa_read_on],
 ];
 const csvCell = (v) => {
   if (v === null || v === undefined) return '';

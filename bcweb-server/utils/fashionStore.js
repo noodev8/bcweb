@@ -23,6 +23,8 @@ Exports:
   saveKeepaReads(rows)   rows: { asin, read_on, rank, rank90, new_low, new_low90, amazon_price, offers, monthly_sold, monthly_change,
                                  drops30, drops90, referral_pct }
   saveRanks(rows)        rows: { asin, read_on, source, rank }
+  savePriceReads(rows)   rows: { asin, read_on, buybox, offers, ours } — our own Amazon read of price and sellers
+  pricesReadOn(day, asins) -> Set of those asins already price-read that day
   saveList(info, asins)  a pulled Keepa list (info: list_name, label, pulled_on, month, year, category, list_updated) — replaces that list
   loadList(listName)     -> { label, pulled_on, month, year, category, list_updated, asins } or null
   lists()                -> [{ list_name, label, pulled_on, places }]
@@ -46,6 +48,7 @@ const READ_COLS = [['asin', 'text'], ['read_on', 'date'], ['rank', 'int'], ['ran
   ['amazon_price', 'numeric'], ['offers', 'int'], ['monthly_sold', 'int'], ['monthly_change', 'int'], ['drops30', 'int'], ['drops90', 'int'],
   ['referral_pct', 'numeric']];
 const RANK_COLS = [['asin', 'text'], ['read_on', 'date'], ['source', 'text'], ['rank', 'int']];
+const PRICE_COLS = [['asin', 'text'], ['read_on', 'date'], ['buybox', 'numeric'], ['offers', 'int'], ['ours', 'boolean']];
 
 const blank = (v) => (v === undefined || v === '' ? null : v);
 const arrays = (cols, rows) => cols.map(([c]) => rows.map((r) => blank(r[c])));
@@ -93,6 +96,17 @@ async function saveRanks(rows) {
   return inBatches(rows.filter((r) => r.asin && r.read_on && r.source), (r) => `${r.asin}|${r.read_on}|${r.source}`, sql, RANK_COLS);
 }
 
+// Price and sellers from our own Amazon read (migrations/20261213c_fashion_price_read.sql) — one row per item and day.
+async function savePriceReads(rows) {
+  const sql = `INSERT INTO fashion_price_read (${PRICE_COLS.map(([c]) => c).join(', ')}) ${unnest(PRICE_COLS)}
+    ON CONFLICT (asin, read_on) DO UPDATE SET buybox = EXCLUDED.buybox, offers = EXCLUDED.offers, ours = EXCLUDED.ours`;
+  return inBatches(rows.filter((r) => r.asin && r.read_on), (r) => `${r.asin}|${r.read_on}`, sql, PRICE_COLS);
+}
+async function pricesReadOn(day, asins) {
+  const { rows } = await pool.query('SELECT asin FROM fashion_price_read WHERE read_on = $1 AND asin = ANY($2)', [day, asins]);
+  return new Set(rows.map((r) => r.asin));
+}
+
 // THE LISTS (migrations/20261213b_fashion_list.sql): a pulled Keepa list, place by place — never changed after it is saved.
 async function saveList(info, asins) {
   await withTransaction(async (client) => {
@@ -132,17 +146,25 @@ async function lastKeepaReads(listName, fromPlace, toPlace) {
   return rows;
 }
 
+// The extract's rows: every place of a list we hold ANY data for (details, our price read, a Keepa read), in place order, each with
+// its latest Keepa read, latest price read and latest rank reading of our own (not Keepa's).
 async function csvRows(listName, fromPlace, toPlace) {
   const { rows } = await pool.query(
-    `SELECT i.*, k.read_on::text AS keepa_read_on, k.rank, k.rank90, k.new_low::float AS new_low, k.new_low90::float AS new_low90,
-            k.amazon_price::float AS amazon_price, k.offers, k.monthly_sold, k.monthly_change, k.drops30, k.drops90,
-            k.referral_pct::float AS referral_pct, i.listed_since::text AS listed_since_text, r.rank AS rank_today, r.read_on::text AS rank_today_on
-       FROM fashion_item i
-       JOIN LATERAL (SELECT * FROM fashion_keepa_read k WHERE k.asin = i.asin ORDER BY read_on DESC LIMIT 1) k ON true
-       LEFT JOIN LATERAL (SELECT rank, read_on FROM fashion_rank r WHERE r.asin = i.asin AND r.source <> 'keepa'
+    `SELECT l.place AS list_place, l.asin, i.brand, i.title, i.amazon_group, i.item_type, i.category, i.colour, i.size, i.parent_asin, i.variations,
+            i.listed_since::text AS listed_since_text,
+            k.read_on::text AS keepa_read_on, k.rank, k.rank90, k.new_low::float AS new_low, k.new_low90::float AS new_low90,
+            k.amazon_price::float AS amazon_price, k.offers, k.monthly_sold, k.monthly_change, k.drops30, k.drops90, k.referral_pct::float AS referral_pct,
+            p.buybox::float AS our_buybox, p.offers AS our_offers, p.read_on::text AS price_read_on,
+            r.rank AS rank_today, r.read_on::text AS rank_today_on
+       FROM fashion_list l
+       LEFT JOIN fashion_item i ON i.asin = l.asin
+       LEFT JOIN LATERAL (SELECT * FROM fashion_keepa_read k WHERE k.asin = l.asin ORDER BY read_on DESC LIMIT 1) k ON true
+       LEFT JOIN LATERAL (SELECT * FROM fashion_price_read p WHERE p.asin = l.asin ORDER BY read_on DESC LIMIT 1) p ON true
+       LEFT JOIN LATERAL (SELECT rank, read_on FROM fashion_rank r WHERE r.asin = l.asin AND r.source <> 'keepa'
                            ORDER BY read_on DESC LIMIT 1) r ON true
-      WHERE i.list_name = $1 AND i.list_place BETWEEN $2 AND $3
-      ORDER BY i.list_place`, [listName, fromPlace, toPlace]);
+      WHERE l.list_name = $1 AND l.place BETWEEN $2 AND $3
+        AND (i.asin IS NOT NULL OR p.asin IS NOT NULL OR k.asin IS NOT NULL)
+      ORDER BY l.place`, [listName, fromPlace, toPlace]);
   return rows;
 }
 
@@ -162,4 +184,4 @@ async function status(listName) {
   return { ...head.rows[0], bands: bands.rows.map((b) => ({ ...b, band: Number(b.band) })) };
 }
 
-module.exports = { saveItems, saveKeepaReads, saveRanks, saveList, loadList, lists, lastKeepaReads, csvRows, status };
+module.exports = { saveItems, saveKeepaReads, saveRanks, savePriceReads, pricesReadOn, saveList, loadList, lists, lastKeepaReads, csvRows, status };
