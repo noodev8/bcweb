@@ -134,3 +134,6 @@ bcweb-web/next-env.d.ts
 
 # Supplier ranges for the supplier vs Amazon report (barcodes, stock, cost) - latest only, per machine; the repo is public.
 supplier-data/
+
+# Keepa pulls for the /keepa skill (Best Sellers lists, their Amazon read, sellers) - kept per machine, dated; the repo is public.
+keepa-data/
