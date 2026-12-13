@@ -81,7 +81,7 @@ cols = [('Style', 28), ('Colour', 18), ('We stock', 9), ('Our style code', 20), 
 if has_cost:
     cols.append((f'{sup} cost £ (sale price if on sale)', 12))
 ws.append([f"{sup} range vs Amazon — {d['date']}. {sup} stock from {d.get('source') or 'its website'}; Amazon via the Selling Partner API (rank = Fashion best "
-           f"sellers, shared by a style's colours; Buy Box for each colour's best-ranked size). Read only — nothing stored."])
+           f"sellers, shared by a style's colours; Buy Box for each colour's best-ranked size). Read only — nothing marked; the supplier range is kept per machine in supplier-data/."])
 ws.append([c[0] for c in cols])
 for r in rows:
     ws.append(r)
