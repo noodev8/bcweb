@@ -23,6 +23,8 @@ Usage (from bcweb-server):
                                                                  the list's top N items, ALL of Fashion, with Keepa's data for each
                                                                  (see ITEMS) → keepa-data/ + Downloads (1 token an item)
   node scripts/keepa.js items --status                           where the item store is up to (free)
+  node scripts/keepa.js items --rank-today                       FREE — every stored item's Fashion rank today, from our own Amazon
+                                                                 access (works with Keepa off; see RANK TODAY), then the CSV
 
 TOKENS: a command that spends tokens says what it will cost and STOPS unless --go is given (owner: "make sure we dont waste the
   calls"). `status` (1 token) needs no --go. utils/keepaApi.js waits for the refill rather than run the balance negative.
@@ -481,6 +483,12 @@ async function items() {
   const list = readJson(listFile);
   migrateItems(listFile, list);
   if (flag('--status')) { itemsStatus(listFile, list); return; }
+  if (flag('--rank-today')) {
+    await rankToday(listFile, list);
+    const out = writeItemsCsv(listFile, list, await ourBrands());
+    console.log(`[keepa] ${fmt(out.rows)} items (the whole store) → ${out.file}`);
+    return;
+  }
   const top = Math.min(Number(opt('--top', 200)), list.asins.length);
   const refresh = opt('--refresh') !== null ? Number(opt('--refresh')) : null;     // re-read items read at least this many days ago
   const max = opt('--max') !== null ? Number(opt('--max')) : Infinity;             // read at most this many this run
@@ -525,6 +533,53 @@ async function items() {
   if (toRead) tokensLine();
 }
 
+// RANK TODAY (owner, 2026-12-13: "We can find out the rank ourselves"): each stored item's Fashion rank from OUR Amazon access —
+// free, no Keepa — so ranks stay current between Keepa subscriptions (Keepa is needed only for sales figures and new entrants).
+// Kept in keepa-data/<list>.ranks.json { items: { <asin>: { r, on } } }, latest reading only. Seeded from the brand sheet's free
+// read (<list>.amazon.json — the same call and rank), dated by that file's last save. `items --rank-today` re-reads every stored
+// item not read today: 20 an Amazon call, 600 ms apart (~18 a second: 5k ≈ 5 min, 200k ≈ 3 h), saved as it goes, resumable.
+const ranksFile = (listFile) => listFile.replace(/\.json$/, '.ranks.json');
+function loadRanks(listFile) {
+  if (fs.existsSync(ranksFile(listFile))) return readJson(ranksFile(listFile));
+  const amz = listFile.replace(/\.json$/, '.amazon.json');
+  const seed = { items: {} };
+  if (fs.existsSync(amz)) {
+    const on = fs.statSync(amz).mtime.toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+    for (const [a, it] of Object.entries(readJson(amz).items || {})) seed.items[a] = { r: it.gone ? null : (it.r ?? null), on };
+  }
+  return seed;
+}
+async function rankToday(listFile, list) {
+  const ranks = loadRanks(listFile);
+  const dir = itemsDir(listFile);
+  const asins = [];
+  for (let c = 0; c < Math.ceil(list.asins.length / CHUNK); c++) {
+    if (!fs.existsSync(chunkFile(dir, c))) continue;
+    const data = loadChunk(dir, c);
+    for (const a of list.asins.slice(c * CHUNK, (c + 1) * CHUNK)) if (data.items[a] && data.items[a].p) asins.push(a);
+  }
+  const today = londonDay();
+  const todo = asins.filter((a) => !ranks.items[a] || ranks.items[a].on !== today);
+  console.log(`[keepa] rank today (free, our Amazon access): ${fmt(asins.length)} items in the store, ${fmt(todo.length)} not read today`
+    + `${todo.length ? ` — about ${Math.max(1, Math.ceil(todo.length / 18 / 60))} min` : ''}`);
+  const mkt = sp.marketplaceId();
+  for (let i = 0, n = 0; i < todo.length; i += 20, n++) {
+    const part = todo.slice(i, i + 20);
+    try {
+      const res = await sp.spGet('/catalog/2022-04-01/items', {
+        identifiers: part.join(','), identifiersType: 'ASIN', marketplaceIds: mkt, includedData: 'salesRanks', pageSize: 20,
+      });
+      const got = new Set();
+      for (const it of res.items || []) { ranks.items[it.asin] = { r: fashionRank(it, mkt), on: today }; got.add(it.asin); }
+      for (const a of part) if (!got.has(a)) ranks.items[a] = { r: null, on: today, gone: true };   // no longer on Amazon
+    } catch (err) { console.log(`[keepa] Amazon batch failed (${err.message}) — those items are read on the next run`); }
+    if (n % 100 === 99 || i + 20 >= todo.length) writeJson(ranksFile(listFile), ranks);
+    if (n % 500 === 499) console.log(`[keepa] rank today ${fmt(i + 20)} / ${fmt(todo.length)}`);
+    await sp.sleep(600);
+  }
+  if (!todo.length && !fs.existsSync(ranksFile(listFile))) writeJson(ranksFile(listFile), ranks);
+}
+
 async function ourBrands() {
   return new Set((await pool.query(`SELECT DISTINCT LOWER(TRIM(brand)) AS b FROM skusummary WHERE COALESCE(TRIM(brand), '') <> ''`)).rows.map((r) => r.b));
 }
@@ -534,7 +589,8 @@ async function ourBrands() {
 // list's order, rewritten after each run (grow or refresh), so the owner and Claude always read the same file. No Excel version.
 // UTF-8 with a BOM (Excel then shows £ and › right), CRLF, every field quoted where needed. Plain numbers: prices in £, no symbols.
 const ITEM_COLS = [
-  ['Place in Keepa list', (r) => r.place], ['Fashion rank now', (r) => r.rank], ['Rank 90-day avg', (r) => r.rank90],
+  ['Place in Keepa list', (r) => r.place], ['Rank today (our Amazon read)', (r) => r.rank_today], ['Rank today read on', (r) => r.rank_today_on],
+  ['Keepa rank (on Read on)', (r) => r.rank], ['Keepa rank 90-day avg', (r) => r.rank90],
   ['Brand', (r) => r.brand], ['We carry brand', (r) => (r.carry ? 'Yes' : 'No')], ['Title', (r) => r.title], ['Amazon group', (r) => r.group],
   ['Type', (r) => r.type], ['Category', (r) => r.category], ['Lowest new GBP now', (r) => r.new_low], ['Lowest new GBP 90-day avg', (r) => r.new_low90],
   ['Amazon sells GBP', (r) => r.amazon], ['Sellers', (r) => r.offers], ['Bought in past month', (r) => r.monthly],
@@ -549,6 +605,7 @@ const csvCell = (v) => {
 };
 function writeItemsCsv(listFile, list, ours) {
   const dir = itemsDir(listFile);
+  const ranks = loadRanks(listFile);
   const file = opt('--out') || path.join(os.homedir(), 'Downloads', `Amazon Fashion items ${list.pulled_on || path.basename(listFile, '.json')}.csv`);
   const tmpFile = `${file}.tmp`;
   const fd = fs.openSync(tmpFile, 'w');
@@ -563,7 +620,9 @@ function writeItemsCsv(listFile, list, ours) {
         const rec = data.items[a];
         if (!rec || !rec.p) return;
         const r = itemRow(rec.p);
-        const row = { place: c * CHUNK + j + 1, ...r, read_on: rec.read_on, carry: ours.has(r.brand.trim().toLowerCase()) };
+        const rt = ranks.items[a];
+        const row = { place: c * CHUNK + j + 1, ...r, read_on: rec.read_on, carry: ours.has(r.brand.trim().toLowerCase()),
+          rank_today: rt ? rt.r : null, rank_today_on: rt ? rt.on : null };
         lines.push(ITEM_COLS.map(([, f]) => csvCell(f(row))).join(','));
       });
       if (lines.length) fs.writeSync(fd, `${lines.join('\r\n')}\r\n`);

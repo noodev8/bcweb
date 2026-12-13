@@ -55,6 +55,7 @@ title, Fashion rank and group as read that day) and `….offers.json` (sellers /
 | "How many does it sell a month?" | `monthly B004XG2RZ8,B00GY6E6UE --go` | 1 a size | seconds |
 | "The top 200 / 10k in Fashion" (all groups — clothes, bags, shoes) | `items --top 10000 --go` | 1 an item | 200: a minute · 10k: ~7 h (overnight) |
 | "Where's the item store up to?" | `items --status` | 0 | seconds |
+| "Fresh ranks" (Keepa on or off) | `items --rank-today` | **0** (our Amazon access) | 5k ≈ 5 min · 200k ≈ 3 h |
 | "Take it to 50k" / "refresh anything a month old" | `items --top 50000 --go` · `items --top 200000 --refresh 30 --max 28000 --go` | 1 an item | ~28,800 a day |
 
 - **`items`** (2026-12-13, owner: "I want lists … not restrict myself to shoes … I want data") — Keepa's record for the list's top N:
