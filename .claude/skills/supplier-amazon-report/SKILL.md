@@ -26,7 +26,8 @@ in `supplier-data/` at the repo root — **gitignored** (the repo is public; eac
 2. **Latest Amazon ranks — the normal run.** "Latest Lunar report", "run the Strive rankings":
    `node scripts/supplier-amazon-report.js <supplier>` (from `bcweb-server`) — the stored supplier range, Amazon only, a fresh
    spreadsheet in Downloads. ~5 min (Lunar ~15). The supplier's stock is as of the stored date. No stored range on this machine →
-   the script says so: level 3.
+   the script says so: level 3. Buy Box / sellers are read only for colours ranked within 500k (or unranked) — the slow step;
+   beyond that the row shows rank only. Add `--all-offers` to read every colour (owner, 2026-12-13: keep the option).
 3. **Full refresh — supplier + Amazon.** Only when asked ("refresh the Lunar barcodes", new season, new styles) or nothing is stored;
    about every 3 months or later is enough. The per-supplier steps below: read the supplier, overwrite the stored range, run the report.
 

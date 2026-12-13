@@ -41,6 +41,7 @@ standard, done ad hoc — like the UKD scan). To spot a potential order: a good 
      packed file straight to Downloads (no hand copy).
      Each run also keeps its Amazon read, latest only, in supplier-data/<supplier>-amazon.json (range + best + offers, the
      spreadsheet's input) — so a look at the existing figures needs no pull at all.
+     OFFERS only for colours ranked within 500k (or unranked) since 2026-12-13 — --all-offers reads every colour.
   4. SPREADSHEET — scripts/supplier-amazon-report-xlsx.py (openpyxl, via PYTHON_BIN): Styles (one row per style/colour, best rank
      first) and Sizes. ~2,500 sizes ≈ 2 min of catalog calls + ~3 min of offers.
 =======================================================================================================================================
@@ -74,6 +75,8 @@ const SUPPLIERS = {
 const STORE_DIR = path.join(__dirname, '..', '..', 'supplier-data');
 const storeFile = (supplier) => path.join(STORE_DIR, `${supplier}.json`);
 const londonDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+
+const OFFERS_MAX_RANK = 500000;
 
 const strip = (e) => String(e || '').replace(/^0+/, '');
 const ck = (b12) => { let s = 0; for (let i = 0; i < 12; i++) s += (+b12[i]) * (i % 2 ? 3 : 1); return b12 + ((10 - (s % 10)) % 10); };
@@ -312,7 +315,12 @@ async function main() {
     const better = r.asin && (!b || ((r.rank > 0) && (!(b.rank > 0) || r.rank < b.rank)));
     if (better) best.set(k, r);
   }
-  const asins = [...new Set([...best.values()].map((b) => b.asin))];
+  // Offers only for colours ranked within OFFERS_MAX_RANK (owner, 2026-12-13): the slow step (11 s a batch), and a colour ranked
+  // beyond it is rarely worth a look. Unranked colours are still read. --all-offers reads every colour, as before.
+  const allOffers = args.includes('--all-offers');
+  const wanted = [...best.values()].filter((b) => allOffers || !(b.rank > OFFERS_MAX_RANK));
+  if (!allOffers) console.log(`[report] offers skipped for ${best.size - wanted.length} colours ranked beyond ${OFFERS_MAX_RANK / 1000}k (--all-offers reads them)`);
+  const asins = [...new Set(wanted.map((b) => b.asin))];
   const offers = new Map();
   for (let i = 0; i < asins.length; i += 20) {
     if (i) await sp.sleep(11000);
