@@ -8,16 +8,24 @@
 // (check digit recomputed), '!raw' = anything else as Strive typed it, '-' = no such size. The first chunk opens with a fingerprint
 // line (@fp sizes valid-barcodes barcode-sum in-stock products) that the report script checks the copy against.
 // Shoes only (products with Colour + Size options): the insoles / display racks are left out.
-window.__all = { done: 0, total: 0, prods: [], errors: [], finished: false };
+// UPDATE MODE (owner, 2026-12-13): replace __SINCE__ with the date `node scripts/supplier-amazon-report.js strive --since` prints;
+// only products Strive changed since then are opened, every handle goes in an @all line (removed products drop out). '' = all.
+const SINCE = '__SINCE__';
+window.__all = { done: 0, total: 0, listed: 0, prods: [], errors: [], finished: false };
 (async () => {
   const A = window.__all, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const hs = [];
+  const allHs = [];
   for (let p = 1; p < 6; p++) {
     const d = await (await fetch('/products.json?limit=250&page=' + p, { cache: 'no-store' })).json();
     if (!d.products.length) break;
-    hs.push(...d.products.map((x) => x.handle));
+    for (const x of d.products) {
+      allHs.push(x.handle);
+      if (!SINCE || String(x.updated_at || x.created_at || '') >= SINCE) hs.push(x.handle);
+    }
     await sleep(800);
   }
+  A.listed = allHs.length;
   A.total = hs.length;
   for (const h of hs) {
     try {
@@ -52,7 +60,15 @@ window.__all = { done: 0, total: 0, prods: [], errors: [], finished: false };
   const v = shoes.flatMap((p) => p.v);
   const ok = v.filter((x) => /^\d{13}$/.test(String(x[3] || '')));
   const fp = `@fp ${v.length} ${ok.length} ${ok.reduce((a, x) => a + BigInt(x[3]), 0n)} ${v.filter((x) => x[4]).length} ${shoes.length}`;
-  const enc = [fp, ...lines].join('\n').replace(/(?:,\+)+/g, (m) => ',+' + (m.length / 2));
+  const enc = [fp, '@since ' + SINCE, '@all ' + allHs.join(','), ...lines].join('\n').replace(/(?:,\+)+/g, (m) => ',+' + (m.length / 2)) + '\n';
+  // Saved straight to Downloads (owner, 2026-12-13): no hand copy of the packed text. The owner OKs this download each run.
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([enc], { type: 'text/plain' }));
+  a.download = 'strive-range-' + stamp + '.txt';
+  document.body.appendChild(a); a.click(); a.remove();
+  A.file = a.download;
+
   window.__chunks = [];
   let cur = '';
   for (const l of enc.split('\n')) {

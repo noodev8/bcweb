@@ -131,3 +131,6 @@ __pycache__/
 # So whichever variant is committed, the other one leaves a permanently dirty tree. tsconfig.json includes BOTH paths, so neither
 # breaks anything. The file is marked "should not be edited" and is regenerated on any dev/build, hence ignored rather than committed.
 bcweb-web/next-env.d.ts
+
+# Supplier ranges for the supplier vs Amazon report (barcodes, stock, cost) - latest only, per machine; the repo is public.
+supplier-data/

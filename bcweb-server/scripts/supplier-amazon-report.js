@@ -2,7 +2,8 @@
 =======================================================================================================================================
 Script: supplier-amazon-report — a supplier's WHOLE RANGE against Amazon, as a spreadsheet in Downloads (owner, 2026-12-11)
 =======================================================================================================================================
-Usage:  node scripts/supplier-amazon-report.js strive "<range.txt>"            (writes Downloads\Strive vs Amazon <date>.xlsx)
+Usage:  node scripts/supplier-amazon-report.js strive | grs | wmsc | adesso | capollini   (Amazon only — the STORED range, see STORE)
+        node scripts/supplier-amazon-report.js strive "<range.txt>"            (writes Downloads\Strive vs Amazon <date>.xlsx)
         node scripts/supplier-amazon-report.js grs "<range.txt>"               (writes Downloads\Lunar vs Amazon <date>.xlsx)
         node scripts/supplier-amazon-report.js strive "<range.txt>" --out "<file.xlsx>"
         node scripts/supplier-amazon-report.js wmsc --barcodes "<a.xlsx>,<b.xlsx>"     (Free Spirit — no range file, see WEST MIDLAND)
@@ -31,6 +32,15 @@ standard, done ad hoc — like the UKD scan). To spot a potential order: a good 
      Free Spirit's ranks are mostly OUR listings (2026-12-12: no Free Spirit listing within 100k).
      Rows also carry West Midland's cost (the sale price if on sale) — the last column. Adesso and Capollini (2026-12-12) the same
      way, each from its own page + barcode spreadsheet(s); a Capollini bag is one row, size 'Bag'.
+  STORE (owner, 2026-12-13): the supplier side (sizes, barcodes, its stock, its cost) is kept, latest only, in supplier-data/<supplier>.json
+     at the repo root — gitignored (the repo is public; each machine builds its own). With no range file / --barcodes / --refresh the
+     report reads that file and touches only Amazon; the supplier's stock is then as of the stored date (the spreadsheet says so).
+     A range file (strive, grs), or --barcodes / --refresh (wmsc, adesso, capollini) = a full refresh: read the supplier, overwrite the file.
+     UPDATE (2026-12-13): the Chrome readers take a date (--since prints it) and open only products changed since, plus an @all list
+     of every handle — so a refresh adds new styles / sizes and drops removed ones without re-reading the whole range. They save the
+     packed file straight to Downloads (no hand copy).
+     Each run also keeps its Amazon read, latest only, in supplier-data/<supplier>-amazon.json (range + best + offers, the
+     spreadsheet's input) — so a look at the existing figures needs no pull at all.
   4. SPREADSHEET — scripts/supplier-amazon-report-xlsx.py (openpyxl, via PYTHON_BIN): Styles (one row per style/colour, best rank
      first) and Sizes. ~2,500 sizes ≈ 2 min of catalog calls + ~3 min of offers.
 =======================================================================================================================================
@@ -60,6 +70,11 @@ const SUPPLIERS = {
   capollini: { name: 'Capollini', brands: ['Capollini'], fetched: true, sweep: [['Capollini', 'Capollini'], ['Capollini shoes', 'Capollini'],
     ['Capollini bag', 'Capollini']] },
 };
+// The stored supplier side (see STORE) — repo root, gitignored.
+const STORE_DIR = path.join(__dirname, '..', '..', 'supplier-data');
+const storeFile = (supplier) => path.join(STORE_DIR, `${supplier}.json`);
+const londonDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+
 const strip = (e) => String(e || '').replace(/^0+/, '');
 const ck = (b12) => { let s = 0; for (let i = 0; i < 12; i++) s += (+b12[i]) * (i % 2 ? 3 : 1); return b12 + ((10 - (s % 10)) % 10); };
 const inc = (b) => ck(String(BigInt(b.slice(0, 12)) + 1n).padStart(12, '0'));
@@ -69,6 +84,14 @@ function unpack(text, prefix) {
   const lines = text.split(/\r?\n/).filter(Boolean);
   const fp = lines[0] && lines[0].startsWith('@fp ') ? lines.shift().split(' ').slice(1) : null;
   if (!fp) throw new Error('No @fp fingerprint line at the top of the range file');
+  // Update mode (2026-12-13): '@since <date>' ('' = everything read) and '@all <every handle on the site>' — outside the fingerprint.
+  let since = '';
+  let all = null;
+  while (lines[0] && (lines[0].startsWith('@since') || lines[0].startsWith('@all'))) {
+    const l = lines.shift();
+    if (l.startsWith('@since')) since = l.slice(6).trim();
+    else all = l.slice(4).trim().split(',').filter(Boolean);
+  }
   const out = [];
   let prod = null;
   for (const line of lines) {
@@ -95,6 +118,8 @@ function unpack(text, prefix) {
   const got = [out.length, ok.length, ok.reduce((a, x) => a + BigInt(x.barcode), 0n).toString(), out.filter((x) => x.avail).length,
     new Set(out.map((x) => x.h)).size].map(String);
   if (got.join(' ') !== fp.join(' ')) throw new Error(`The copy doesn't match Chrome's read (got ${got.join(' ')}, Chrome said ${fp.join(' ')}) — copy the chunks again`);
+  out.since = since;
+  out.all = all;
   return out;
 }
 
@@ -200,9 +225,44 @@ async function main() {
   const bcFiles = bcAt >= 0 ? String(args[bcAt + 1] || '').split(',').filter(Boolean) : [];
   const [supplier, file] = args.filter((a, i) => !a.startsWith('--') && (outAt < 0 || i !== outAt + 1) && (bcAt < 0 || i !== bcAt + 1));
   const sup = SUPPLIERS[supplier];
-  if (!sup || (!file && !sup.fetched)) throw new Error(`usage: node scripts/supplier-amazon-report.js <${Object.keys(SUPPLIERS).join('|')}> <range.txt> [--out <xlsx>]  |  wmsc [--barcodes <a.xlsx>,<b.xlsx>]`);
-  const range = sup.fetched ? await wmscRange(sup, bcFiles) : unpack(fs.readFileSync(file, 'utf8'), sup.prefix);
-  console.log(`[report] range: ${range.length} sizes, ${range.filter((r) => r.avail).length} in stock at ${sup.name}`);
+  if (!sup) throw new Error(`usage: node scripts/supplier-amazon-report.js <${Object.keys(SUPPLIERS).join('|')}> [<range.txt>] [--out <xlsx>]  |  wmsc [--barcodes <a.xlsx>,<b.xlsx>] [--refresh]`);
+  const refresh = sup.fetched ? (bcFiles.length > 0 || args.includes('--refresh')) : !!file;
+  let range;
+  let readOn;
+  if (args.includes('--since')) {
+    // The date to put in the range reader's __SINCE__: a day before the stored read, so nothing changed that day is missed.
+    if (!fs.existsSync(storeFile(supplier))) { console.log(''); return; }
+    const d = new Date(`${JSON.parse(fs.readFileSync(storeFile(supplier), 'utf8')).read_on}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 1);
+    console.log(d.toISOString().slice(0, 10));
+    return;
+  }
+  if (refresh) {
+    range = sup.fetched ? await wmscRange(sup, bcFiles) : unpack(fs.readFileSync(file, 'utf8'), sup.prefix);
+    if (!sup.fetched && range.since) {
+      // Update: the products read are new / changed; the rest come from the stored range unless the site no longer lists them.
+      if (!fs.existsSync(storeFile(supplier))) throw new Error('An update read needs a stored range — run the reader with __SINCE__ = \'\' (full read)');
+      if (!range.all || !range.all.length) throw new Error('The update read has no @all line — read again');
+      const stored = JSON.parse(fs.readFileSync(storeFile(supplier), 'utf8')).range;
+      const onSite = new Set(range.all);
+      const reread = new Set(range.map((r) => r.h));
+      const kept = stored.filter((r) => onSite.has(r.h) && !reread.has(r.h));
+      const before = new Set(stored.map((r) => r.h));
+      const gone = [...before].filter((h) => !onSite.has(h)).length;
+      const added = [...reread].filter((h) => !before.has(h)).length;
+      console.log(`[report] update since ${range.since}: ${reread.size} products read (${added} new), ${gone} gone from the site, ${new Set(kept.map((r) => r.h)).size} kept as stored`);
+      range = [...kept, ...range];
+    }
+    readOn = londonDay();
+    fs.mkdirSync(STORE_DIR, { recursive: true });
+    fs.writeFileSync(storeFile(supplier), JSON.stringify({ supplier, read_on: readOn, range }));
+    console.log(`[report] stored: ${storeFile(supplier)}`);
+  } else {
+    if (!fs.existsSync(storeFile(supplier))) throw new Error(`No stored ${sup.name} range on this machine (${storeFile(supplier)}) — run a full refresh first`);
+    ({ range, read_on: readOn } = JSON.parse(fs.readFileSync(storeFile(supplier), 'utf8')));
+    console.log(`[report] stored range from ${readOn} — supplier not read`);
+  }
+  console.log(`[report] range: ${range.length} sizes, ${range.filter((r) => r.avail).length} in stock at ${sup.name} (as of ${readOn})`);
 
   // OURS, by barcode.
   const ours = (await pool.query(`
@@ -266,13 +326,17 @@ async function main() {
   }
 
   // SPREADSHEET.
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+  const today = londonDay();
   const out = outArg || path.join(os.homedir(), 'Downloads', `${sup.name} vs Amazon ${today}.xlsx`);
   const tmp = path.join(os.tmpdir(), `supplier-amazon-report-${Date.now()}.json`);
-  fs.writeFileSync(tmp, JSON.stringify({
-    supplier: sup.name, date: today, source: sup.fetched ? "West Midland's stock page (single pairs)" : null, rank_solid: RANK_SOLID, rank_urgent: RANK_URGENT, range,
+  const result = {
+    supplier: sup.name, date: today, source: `${sup.fetched ? "West Midland's stock page (single pairs)" : 'its website'}, read ${readOn}`, rank_solid: RANK_SOLID, rank_urgent: RANK_URGENT, range,
     best: [...best].map(([k, b]) => ({ k, barcode: b.barcode, asin: b.asin, size: b.size, rank: b.rank, match: b.match || null, offers: offers.get(b.asin) || null })),
-  }));
+  };
+  fs.writeFileSync(tmp, JSON.stringify(result));
+  // The latest Amazon read too (latest only), so the report can be looked at again without pulling anything (see STORE).
+  fs.mkdirSync(STORE_DIR, { recursive: true });
+  fs.writeFileSync(path.join(STORE_DIR, `${supplier}-amazon.json`), JSON.stringify({ ...result, supplier_read_on: readOn }));
   if (!process.env.PYTHON_BIN) throw new Error('PYTHON_BIN is not set in .env');
   try {
     const { stdout } = await execFile(process.env.PYTHON_BIN, [path.join(__dirname, 'supplier-amazon-report-xlsx.py'), tmp, out], { windowsHide: true });

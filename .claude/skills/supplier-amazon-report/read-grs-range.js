@@ -10,16 +10,25 @@
 // status via the shop's /tools/sparklayer/graphql, in_stock / low_stock / last_stock = 1, anything else = 0 (a size the trade layer
 // doesn't return reads 0). Two reads a product (options + barcodes from .js, status from the trade layer): ~1,300 products ≈ 15 min. When done the packed text is ALSO put on the page in a <pre> so get_page_text can read it in big pieces
 // (`window.__parts[i]`, 45,000 characters each, shown one at a time by `__show(i)`) — far fewer reads than 1,000-character chunks.
-window.__all = { done: 0, total: 0, prods: [], errors: [], finished: false };
+// UPDATE MODE (owner, 2026-12-13): replace __SINCE__ with the date `node scripts/supplier-amazon-report.js grs --since` prints, and
+// only products GRS changed since then are opened (new styles, new sizes); every Lunar handle still goes in an @all line so the
+// script drops removed products. '' = read everything (first time on a machine, or a full re-read). The rest stays as stored.
+const SINCE = '__SINCE__';
+window.__all = { done: 0, total: 0, listed: 0, prods: [], errors: [], finished: false };
 (async () => {
   const A = window.__all, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const hs = [];
+  const allHs = [];
   for (let p = 1; p < 15; p++) {
     const d = await (await fetch('/products.json?limit=250&page=' + p, { cache: 'no-store' })).json();
     if (!d.products.length) break;
-    hs.push(...d.products.filter((x) => x.vendor === 'Lunar').map((x) => x.handle));
+    for (const x of d.products.filter((y) => y.vendor === 'Lunar')) {
+      allHs.push(x.handle);
+      if (!SINCE || String(x.updated_at || x.created_at || '') >= SINCE) hs.push(x.handle);
+    }
     await sleep(800);
   }
+  A.listed = allHs.length;
   A.total = hs.length;
   const siteId = window.sparkOptions && window.sparkOptions.siteId;
   if (!siteId) { A.errors.push('No trade layer on this page (window.sparkOptions.siteId)'); A.finished = true; return; }
@@ -67,7 +76,15 @@ window.__all = { done: 0, total: 0, prods: [], errors: [], finished: false };
   }
   const ok = all.filter((x) => /^\d{13}$/.test(String(x[2] || '')));
   const fp = `@fp ${all.length} ${ok.length} ${ok.reduce((a, x) => a + BigInt(x[2]), 0n)} ${all.filter((x) => x[3]).length} ${A.prods.length}`;
-  const enc = [fp, ...lines].join('\n').replace(/(?:,\+)+/g, (m) => ',+' + (m.length / 2)) + '\n';
+  const enc = [fp, '@since ' + SINCE, '@all ' + allHs.join(','), ...lines].join('\n').replace(/(?:,\+)+/g, (m) => ',+' + (m.length / 2)) + '\n';
+  // Saved straight to Downloads (owner, 2026-12-13): no hand copy of the packed text. The owner OKs this download each run.
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([enc], { type: 'text/plain' }));
+  a.download = 'lunar-range-' + stamp + '.txt';
+  document.body.appendChild(a); a.click(); a.remove();
+  A.file = a.download;
+
   window.__parts = [];
   let cur = '';
   for (const l of enc.split('\n')) {
