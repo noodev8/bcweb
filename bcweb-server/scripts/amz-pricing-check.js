@@ -239,7 +239,7 @@ async function main() {
     if (o.json) console.log(JSON.stringify({ settings: std.SETTINGS, results }, null, 2));
     else {
       if (buyBox) console.log(`Business Report: ${buyBox.size} of our sizes read${buyBox.unknownSkus ? `, ${buyBox.unknownSkus} SKUs not on amzfeed skipped` : ''}.`);
-      results.forEach(printStyle);
+      results.forEach((r) => printStyle(r));   // not forEach(printStyle): that passes the index / array as only / parkedTo
       console.log('\nkept = £ kept a pair at the suggested price (else today\'s) · walk = the £3-a-pair walk-away price · ~ = start date uncertain (price first seen in a sale)');
       console.log('/wk = pairs a week at this price (in-stock weeks of the window) · wks = weeks of FBA stock at that pace · £4wk = profit over the next 4 weeks at today\'s price, capped at the stock');
     }
