@@ -28,6 +28,9 @@ throw into the users active box - once they save /lock it they start a new activ
   - MARK ARRIVED (⋯ menu on a stored box, asks first; POST /amz-shipment-box-arrived — owner, 2026-11-03: "if forgot to scan on goods
     in ... literally just mark as arrived"): the box's shoes are marked arrived in Order Status, picking lines as Goods In does
     (Amazon before local, oldest first). Order Status only — no stock, no locations. A second press finds nothing left to mark.
+  - PUT ALL THROUGH GOODS IN (your box's ⋯ menu, asks first; POST /amz-shipment-goods-in — owner, 2026-12-14): every shoe in your box
+    that isn't on C3-Amazon already is booked in as a Goods In scan would (order line arrived, shelf, arrival record), for a delivery
+    boxed without Goods In. A Royal Mail box is never stored, so Mark arrived can't reach it. Off once Royal Mail is pressed.
   - AUTO BACK (owner, 2026-10-16): the tick-box in the header's Goods In button sends a Pack straight back to Goods In, which then
     shows the box's number. Unticked, the Packed panel here offers Back to Goods In.
 
@@ -138,7 +141,7 @@ import Link from 'next/link';
 import AppShell from '@/components/AppShell';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  getAmzShipmentBoxes, shipAmzShipment, lookupAmzShipmentScan, packAmzShipmentBox, deleteAmzShipmentBox, markAmzShipmentBoxArrived,
+  getAmzShipmentBoxes, shipAmzShipment, lookupAmzShipmentScan, packAmzShipmentBox, deleteAmzShipmentBox, markAmzShipmentBoxArrived, putAmzBoxThroughGoodsIn,
   startAmzInbound, getAmzInboundStatus, getAmzInboundCarriers, confirmAmzInbound, cancelAmzInbound, getAmzInboundLabels,
   bookAmzDpd, getAmzDpdLabel,
   type AmzBox, type AmzShipResult, type AmzScanHit, type AmzInboundCarriers, type AmzInboundCarrier,
@@ -405,6 +408,7 @@ function Packing({ initial, autoBack, onShipped }: {
   // Lazy initialiser: read once on mount (this component only renders client-side after the boxes load), no effect needed.
   const [printOn, setPrintOn] = useState(loadPrintOn);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
+  const [confirmGoodsIn, setConfirmGoodsIn] = useState(false);
   // The Box size pop-up (see MEASUREMENTS) — opened by Pack on an unsized box, or by the size chip.
   const [sizeOpen, setSizeOpen] = useState<'pack' | 'royalmail' | null>(null);
   // A stored box's ⋯ menu: which of Empty / Delete is waiting for its second click.
@@ -423,7 +427,7 @@ function Packing({ initial, autoBack, onShipped }: {
   // PACK / UNPACK in flight, and what went wrong (shown under the box header).
   const [working, setWorking] = useState(false);
   const [boxError, setBoxError] = useState<string | null>(null);
-  // The result of Mark arrived, shown above the scan box until another box is opened.
+  // The result of Mark arrived / Put all through Goods In, shown above the scan box until another box is opened or a shoe is scanned.
   const [boxNotice, setBoxNotice] = useState<string | null>(null);
   // FIND — which box is a SKU in? Matches code, Amazon SKU, FNSKU or title, case-insensitive, across every box (yours too).
   const [find, setFind] = useState('');
@@ -572,8 +576,10 @@ function Packing({ initial, autoBack, onShipped }: {
     setView('mine');
     setMenuOpen(false);
     setConfirmEmpty(false);
+    setConfirmGoodsIn(false);
     setConfirmStored(null);
     setBoxError(null);
+    setBoxNotice(null);
     setScanError(null);  // a "you're on Box N" refusal is answered by coming back
   }
 
@@ -615,6 +621,7 @@ function Packing({ initial, autoBack, onShipped }: {
     const printed = printOn && raw !== fnsku.toUpperCase();
     setLastScan({ code, printed, n: ++scanCount.current });
     setScanError(null);
+    setBoxNotice(null);
     // The Royal Mail notice stays up after its labels print (Print labels / Download labels, just in case) and clears with the first
     // shoe of the next box (owner, 2026-12-08).
     if (rmJob && rmJob.state !== 'running') { setRmClosed(rmJob.key); setRmMsg(null); }
@@ -811,6 +818,28 @@ function Packing({ initial, autoBack, onShipped }: {
       : `Marked ${marked} ${marked === 1 ? 'shoe' : 'shoes'} arrived in Order Status`
         + (short.length > 0 ? ` · ${short.reduce((n, x) => n + x.boxed - x.marked, 0)} not on order` : '') + '.');
     refocus();
+  }
+
+  // PUT ALL THROUGH GOODS IN (see the header): your box's shoes booked in, skipping any Goods In already did. Second click confirms.
+  async function goodsInMine() {
+    if (working || mineUnits === 0 || mine.shipKey !== null) return;
+    if (!confirmGoodsIn) { setConfirmGoodsIn(true); setConfirmEmpty(false); return; }
+    setWorking(true);
+    setBoxError(null);
+    setBoxNotice(null);
+    const res = await putAmzBoxThroughGoodsIn(mine.lines.map((l) => ({ code: l.code, qty: l.qty })), refillNo);
+    setWorking(false);
+    setConfirmGoodsIn(false);
+    setMenuOpen(false);
+    refocus();
+    if (!res.success || !res.data) { setBoxError(res.error || 'Couldn’t put the box through Goods In'); return; }
+    const { booked, alreadyIn, notOnOrder, birkProblems } = res.data;
+    setBoxNotice([
+      booked === 0 ? 'Everything in this box was already through Goods In.' : `${booked} put through Goods In.`,
+      booked > 0 && alreadyIn > 0 ? `${alreadyIn} already through.` : '',
+      notOnOrder.length > 0 ? `Not on order: ${notOnOrder.map((x) => x.code + (x.qty > 1 ? ` × ${x.qty}` : '')).join(', ')}.` : '',
+      ...birkProblems.map((m) => `${m}.`),
+    ].filter(Boolean).join(' '));
   }
 
   async function ship() {
@@ -1476,7 +1505,7 @@ function Packing({ initial, autoBack, onShipped }: {
                     <div className="relative">
                       <button
                         type="button"
-                        onClick={() => { setMenuOpen((o) => !o); setConfirmEmpty(false); }}
+                        onClick={() => { setMenuOpen((o) => !o); setConfirmEmpty(false); setConfirmGoodsIn(false); }}
                         aria-label="More box actions"
                         aria-expanded={menuOpen}
                         title="More"
@@ -1487,12 +1516,18 @@ function Packing({ initial, autoBack, onShipped }: {
                       {menuOpen && (
                         <>
                           {/* Click anywhere else closes it. */}
-                          <div className="fixed inset-0 z-10" onClick={() => { setMenuOpen(false); setConfirmEmpty(false); refocus(); }} />
-                          <div className="absolute right-0 z-20 mt-1 w-60 rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg">
+                          <div className="fixed inset-0 z-10" onClick={() => { setMenuOpen(false); setConfirmEmpty(false); setConfirmGoodsIn(false); refocus(); }} />
+                          <div className="absolute right-0 z-20 mt-1 w-72 rounded-md border border-slate-200 bg-white py-1 text-sm shadow-lg">
                             <button type="button" onClick={togglePrint} className={MENU_ITEM + 'text-slate-700'}>
                               <PrinterIcon className="h-4 w-4 text-slate-400" />
                               <span className="flex-1">Print labels</span>
                               <span className={'text-xs font-medium ' + (printOn ? 'text-emerald-700' : 'text-slate-400')}>{printOn ? 'On' : 'Off'}</span>
+                            </button>
+                            <button type="button" onClick={goodsInMine} disabled={mineUnits === 0 || working || mine.shipKey !== null}
+                              title="For shoes boxed without a Goods In scan. Any already through Goods In are skipped"
+                              className={MENU_ITEM + (confirmGoodsIn ? 'bg-emerald-50 text-emerald-800' : 'text-slate-700')}>
+                              <InboxArrowDownIcon className="h-4 w-4 shrink-0 text-slate-400" />
+                              {working && confirmGoodsIn ? 'Putting through…' : confirmGoodsIn ? `Put all ${mineUnits} through Goods In? Click again` : 'Put all through Goods In'}
                             </button>
                             <button type="button" onClick={emptyMine} disabled={mineUnits === 0}
                               className={MENU_ITEM + (confirmEmpty ? 'bg-amber-50 text-amber-800' : 'text-slate-700')}>
@@ -1614,7 +1649,7 @@ function Packing({ initial, autoBack, onShipped }: {
               <p className="mb-2 text-xs text-slate-500">To change this box, pack or empty your box first — then Unpack loads it into yours.</p>
             )}
             {boxError && <div className="mb-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800">{boxError}</div>}
-            {boxNotice && !onMine && <div className="mb-2 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{boxNotice}</div>}
+            {boxNotice && <div className="mb-2 rounded-md border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{boxNotice}</div>}
             <input
               ref={scanRef}
               autoFocus

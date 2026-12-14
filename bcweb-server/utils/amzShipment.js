@@ -129,4 +129,4 @@ async function nextShipmentId(client) {
   return Number((await client.query(`SELECT COALESCE(MAX(id), 0) + 1 AS id FROM amzshipment_archive`)).rows[0].id);
 }
 
-module.exports = { cleanDims, cleanLines, lookupAmzProduct, deleteBoxAndRenumber, lockBoxIfUnchanged, takeOffShelf, nextShipmentId, AMZ_LOCATION };
+module.exports = { cleanDims, cleanLines, lookupAmzProduct, deleteBoxAndRenumber, lockBoxIfUnchanged, takeOffShelf, nextShipmentId, AMZ_LOCATION, AMZ_ALLOCATED };

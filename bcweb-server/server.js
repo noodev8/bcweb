@@ -224,6 +224,7 @@ app.use('/amz-shipment-ship',require('./routes/amz-shipment-ship'));   // Mark s
 app.use('/amz-shipment-pack', require('./routes/amz-shipment-pack'));   // AMZ Shipment: Pack — store the user's box, give it its number
 app.use('/amz-shipment-box-delete', require('./routes/amz-shipment-box-delete')); // AMZ Shipment: delete a stored box, later boxes move down
 app.use('/amz-shipment-box-arrived', require('./routes/amz-shipment-box-arrived')); // AMZ Shipment: mark a stored box's shoes arrived in Order Status (orderstatus only)
+app.use('/amz-shipment-goods-in', require('./routes/amz-shipment-goods-in')); // AMZ Shipment: put your box's shoes through Goods In (those not on C3-Amazon already)
 app.use('/amz-inbound-start', require('./routes/amz-inbound-start')); // AMZ Shipment: Do shipment — plan, boxes, ONE warehouse worked out, waits at the confirm box (nothing that costs)
 app.use('/amz-inbound-status', require('./routes/amz-inbound-status')); // AMZ Shipment: Do shipment progress — READ ONLY
 app.use('/amz-inbound-carriers', require('./routes/amz-inbound-carriers')); // AMZ Shipment: the confirm box — our own DPD / Amazon's DPD + price for the date (nothing confirmed)

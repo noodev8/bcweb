@@ -3634,6 +3634,15 @@ export function markAmzShipmentBoxArrived(box: number, expect: AmzBoxExpect) {
   }));
 }
 
+// Your box's ⋯ menu: book in every shoe in it that isn't on C3-Amazon already, as a Goods In scan would. `refillBox` = the stored box
+// being refilled, if any. `notOnOrder` = booked in, but no order line was waiting for it.
+export interface AmzBoxGoodsIn { booked: number; alreadyIn: number; notOnOrder: { code: string; qty: number }[]; birkProblems: string[] }
+export function putAmzBoxThroughGoodsIn(lines: { code: string; qty: number }[], refillBox: number | null) {
+  return request<AmzBoxGoodsIn>({ url: '/amz-shipment-goods-in', method: 'POST', data: { lines, refillBox } }, (b) => ({
+    booked: Number(b.booked) || 0, alreadyIn: Number(b.alreadyIn) || 0, notOnOrder: b.notOnOrder || [], birkProblems: b.birkProblems || [],
+  }));
+}
+
 // "Do shipment": drafts cleared, plan made, boxes sent, ONE warehouse worked out — then the job WAITS (state 'confirm') for the one
 // confirm box: pick the ready-to-ship date → the two DPDs for it (getAmzInboundCarriers: our own, Amazon's with its price) → pick one →
 // Confirm books it (warehouse, delivery window for our own DPD, the DPD chosen); Cancel drops the plan.

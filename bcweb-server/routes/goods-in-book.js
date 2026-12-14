@@ -15,6 +15,9 @@ Purpose: Book ONE physical unit in off a delivery. The only write in the Goods I
          arrived flag is stock that exists twice (once on the shelf, once still on order), and an arrived flag with no localstock row
          is a shoe that has physically vanished.
 
+THE BOOKING ITSELF (steps 3-7 below: claim, shelf, arrival, log, Birk Tracker) is utils/goodsIn.js → bookUnit, shared with AMZ Shipment's
+"Put all through Goods In" (routes/amz-shipment-goods-in.js, owner 2026-12-14).
+
 ONE ROUND TRIP PER SCAN. This route takes the RAW SCAN, not a code, and resolves it itself — the operator is standing at a bench
 firing a gun, and a lookup call followed by a book call doubles the latency of the one thing this screen does. (An earlier
 /goods-in-lookup did the identify half separately; it was folded in here and deleted rather than left as a second way to do the same
@@ -101,20 +104,14 @@ Return Codes:
 
 const express = require('express');
 const router = express.Router();
-const crypto = require('crypto');
 const { withTransaction } = require('../utils/transaction');
 const { verifyToken } = require('../middleware/verifyToken');
-const { placed } = require('../utils/orderStatus');
-const { markArrivedFromGoodsIn } = require('../utils/birkTracker');
+const { bookUnit } = require('../utils/goodsIn');
 const { lookupAmzProduct } = require('../utils/amzShipment');
 const logger = require('../utils/logger');
 const { forgetStockLadder } = require('../utils/stockLadder');   // a stock / sales write drops the remembered ladder (its header)
 
 router.use(verifyToken);
-
-// The FBA staging bay. Matches AMAZON_SHELF in utils/pick.js. Still where a claimed AMAZON line is sent whatever the operator picked;
-// no longer a shelf the operator is forbidden to pick (see step 2).
-const AMAZON_SHELF = 'C3-Amazon';
 
 router.post('/', async (req, res) => {
   try {
@@ -158,77 +155,8 @@ router.post('/', async (req, res) => {
       if (shelfRes.rows.length === 0) return { fail: 'BAD_SHELF' };
       const chosenShelf = shelfRes.rows[0].location.trim();
 
-      // --- 3. CLAIM AN ORDER LINE. Amazon before local (of_scan2), oldest order first within each. FOR UPDATE so two operators
-      // working the same delivery cannot claim the same unit. (ordernum, shopifysku) is the table's real primary key, so the row can
-      // be updated — and later un-claimed by /goods-in-cancel — precisely.
-      const claimRes = await client.query(`
-        SELECT o.ordernum, o.shopifysku, o.ordertype, o.supplier, o.ponumber
-        FROM orderstatus o
-        WHERE UPPER(o.shopifysku) = UPPER($1)
-          AND o.ordertype IN (2,3)
-          AND COALESCE(o.arrived, 0) = 0
-          AND ${placed('o')}
-        ORDER BY CASE WHEN o.ordertype = 3 THEN 0 ELSE 1 END, o.orderdate ASC, o.ordernum ASC
-        LIMIT 1
-        FOR UPDATE
-      `, [sku.code]);
-      const claim = claimRes.rows[0] || null;
-
-      if (claim) {
-        await client.query(
-          `UPDATE orderstatus
-             SET arrived = 1, arriveddate = (now() AT TIME ZONE 'Europe/London')::date
-           WHERE ordernum = $1 AND shopifysku = $2`,
-          [claim.ordernum, claim.shopifysku]
-        );
-      }
-
-      const amazon = claim ? Number(claim.ordertype) === 3 : false;
-      const target = amazon ? AMAZON_SHELF : chosenShelf;
-      const allocated = amazon ? 'amz' : 'unallocated';
-
-      // --- 4. PUT IT ON THE SHELF. One row, qty 1, matching how goods-in has always written localstock (one row per physical unit).
-      // The legacy 'YYYYMMDD HH24:MI:SS' Europe/London stamp so a web-written row is indistinguishable from a PowerBuilder one.
-      const stampRes = await client.query(`SELECT to_char(now() AT TIME ZONE 'Europe/London','YYYYMMDD HH24:MI:SS') AS stamp`);
-      const stamp = stampRes.rows[0].stamp;
-      const localstockId = `WEB-${crypto.randomUUID()}`;
-      await client.query(`
-        INSERT INTO localstock (id, updated, ordernum, location, groupid, code, supplier, qty, brand, deleted, assigned, pickorder, allocated)
-        VALUES ($1, $2, '#FREE', $3, $4, $5, $6, 1, $7, 0, NULL, 100, $8)
-      `, [localstockId, stamp, target, sku.groupid, sku.code, sku.supplier, sku.brand, allocated]);
-
-      // --- 5. RECORD THE ARRIVAL. arrival_date is the London date cast in SQL — never a JS Date, which under BST would land a day
-      // early (CLAUDE.md).
-      const incRes = await client.query(`
-        INSERT INTO incoming_stock (code, groupid, arrival_date, quantity_added, created_at, target, workstation)
-        VALUES ($1, $2, (now() AT TIME ZONE 'Europe/London')::date, 1, now(), $3, $4)
-        RETURNING id
-      `, [sku.code, sku.groupid, target, operator]);
-
-      // --- 6. LOG IT. Legacy phrasing, login name where the workstation tag used to go. bclog.id is a generated identity — never written.
-      await client.query(`
-        INSERT INTO bclog (workstation, section, log, date, time, created_at)
-        VALUES ($1, 'Goods In', $2,
-                (now() AT TIME ZONE 'Europe/London')::date,
-                to_char(now() AT TIME ZONE 'Europe/London','HH24:MI'), now())
-      `, [operator, `Goods In ${sku.code} to ${target}`]);
-
-      // --- 7. BIRK TRACKER, always. Behind a savepoint so a failure here undoes only this step — see the header.
-      let birk;
-      await client.query('SAVEPOINT birk_tracker');
-      try {
-        birk = await markArrivedFromGoodsIn(client, {
-          code: sku.code,
-          eans: [scan, String(sku.ean || '').trim().replace(/B$/i, '')],
-          isBirk: /^birkenstock$/i.test(String(sku.brand || '').trim()),
-          who: operator,
-        });
-        await client.query('RELEASE SAVEPOINT birk_tracker');
-      } catch (err) {
-        await client.query('ROLLBACK TO SAVEPOINT birk_tracker');
-        logger.error('[goods-in-book] birk tracker step failed:', err.message);
-        birk = { marked: false, reason: 'ERROR', message: 'Could not update the Birk Tracker — mark this pair there by hand' };
-      }
+      // --- 3-7. Claim the order line, shelve it, record the arrival, log it, tick the Birk Tracker: utils/goodsIn.js (THE copy).
+      const { claim, amazon, target, incomingId, localstockId, birk } = await bookUnit(client, { sku, shelf: chosenShelf, operator, scan });
 
       // --- 8. AMAZON -> THE USER'S AMZ BOX. A lookup only — the box is in the browser until it's packed; see the header. Behind a
       // savepoint so a failed query can't abort the booking.
@@ -256,7 +184,7 @@ router.post('/', async (req, res) => {
         expected: Boolean(claim),
         supplier: claim ? claim.supplier : (sku.supplier || null),
         ordernum: claim ? claim.ordernum : null,
-        incomingId: Number(incRes.rows[0].id),
+        incomingId,
         localstockId,
         birk,
         amzBox,
