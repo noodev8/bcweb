@@ -5,7 +5,8 @@ Util: fashionStore — THE one place the Amazon Fashion item tables are written 
 Purpose: Keepa's Fashion Best Sellers items and what we learn about them over time, in the database (owner: "put it in the database"
          — weeks of Keepa runs and months of free rank readings are worth the nightly backup; keepa-data/ on one PC has none).
          Tables (migrations/20261213_fashion_items.sql): fashion_item (what each ASIN is), fashion_keepa_read (Keepa's sales figures,
-         one row per read — history), fashion_rank (every rank reading: asin, day, source). Used by scripts/keepa.js (the /keepa
+         one row per read — history), fashion_rank (every rank reading: asin, day, source); fashion_review_read (Keepa's stars + review count,
+         migrations/20261214_fashion_review_read.sql). Used by scripts/keepa.js (the /keepa
          skill). Later (owner, 2026-12-13, not built): every rank BCWEB reads on a press is saved here too via saveRanks — no new
          button. Read only towards the rest of BCWEB: nothing here feeds pricing, ordering or a screen.
 
@@ -25,6 +26,9 @@ Exports:
   saveRanks(rows)        rows: { asin, read_on, source, rank }
   savePriceReads(rows)   rows: { asin, read_on, buybox, offers, ours } — our own Amazon read of price and sellers
   pricesReadOn(day, asins) -> Set of those asins already price-read that day
+  saveReviewReads(rows)  rows: { asin, read_on, rating, reviews } — Keepa's star rating and review count (fashion_review_read)
+  lastReviewReads(listName, from, to) -> [{ place, asin, last_read }] — a band of the list with the day its reviews were last read
+  reviewStatus(listName) -> { read, with_reviews, deepest, oldest, newest }
   saveList(info, asins)  a pulled Keepa list (info: list_name, label, pulled_on, month, year, category, list_updated) — replaces that list
   loadList(listName)     -> { label, pulled_on, month, year, category, list_updated, asins } or null
   lists()                -> [{ list_name, label, pulled_on, places }]
@@ -102,6 +106,29 @@ async function savePriceReads(rows) {
     ON CONFLICT (asin, read_on) DO UPDATE SET buybox = EXCLUDED.buybox, offers = EXCLUDED.offers, ours = EXCLUDED.ours`;
   return inBatches(rows.filter((r) => r.asin && r.read_on), (r) => `${r.asin}|${r.read_on}`, sql, PRICE_COLS);
 }
+const REVIEW_COLS = [['asin', 'text'], ['read_on', 'date'], ['rating', 'numeric'], ['reviews', 'int']];
+async function saveReviewReads(rows) {
+  const sql = `INSERT INTO fashion_review_read (${REVIEW_COLS.map(([c]) => c).join(', ')}) ${unnest(REVIEW_COLS)}
+    ON CONFLICT (asin, read_on) DO UPDATE SET rating = EXCLUDED.rating, reviews = EXCLUDED.reviews`;
+  return inBatches(rows.filter((r) => r.asin && r.read_on), (r) => `${r.asin}|${r.read_on}`, sql, REVIEW_COLS);
+}
+
+// A band of the list with the day each item's reviews were last read (null = never) — what `items --reviews` has left to do.
+async function lastReviewReads(listName, fromPlace, toPlace) {
+  const { rows } = await pool.query(
+    `SELECT l.place, l.asin, (SELECT max(v.read_on) FROM fashion_review_read v WHERE v.asin = l.asin)::text AS last_read
+       FROM fashion_list l WHERE l.list_name = $1 AND l.place BETWEEN $2 AND $3 ORDER BY l.place`, [listName, fromPlace, toPlace]);
+  return rows;
+}
+
+async function reviewStatus(listName) {
+  const { rows } = await pool.query(
+    `SELECT count(DISTINCT v.asin)::int AS read, count(DISTINCT v.asin) FILTER (WHERE v.reviews IS NOT NULL)::int AS with_reviews,
+            max(l.place)::int AS deepest, min(v.read_on)::text AS oldest, max(v.read_on)::text AS newest
+       FROM fashion_review_read v JOIN fashion_list l ON l.asin = v.asin AND l.list_name = $1`, [listName]);
+  return rows[0];
+}
+
 async function pricesReadOn(day, asins) {
   const { rows } = await pool.query('SELECT asin FROM fashion_price_read WHERE read_on = $1 AND asin = ANY($2)', [day, asins]);
   return new Set(rows.map((r) => r.asin));
@@ -184,4 +211,4 @@ async function status(listName) {
   return { ...head.rows[0], bands: bands.rows.map((b) => ({ ...b, band: Number(b.band) })) };
 }
 
-module.exports = { saveItems, saveKeepaReads, saveRanks, savePriceReads, pricesReadOn, saveList, loadList, lists, lastKeepaReads, csvRows, status };
+module.exports = { saveItems, saveKeepaReads, saveRanks, savePriceReads, saveReviewReads, lastReviewReads, reviewStatus, pricesReadOn, saveList, loadList, lists, lastKeepaReads, csvRows, status };

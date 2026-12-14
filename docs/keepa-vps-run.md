@@ -38,6 +38,7 @@ cd /apps/production/bcweb-server
 mkdir -p ../keepa-data
 nohup node scripts/keepa.js items --rank-today >> ../keepa-data/names.log 2>&1 &
 nohup node scripts/keepa.js items --prices >> ../keepa-data/prices.log 2>&1 &
+nohup node scripts/keepa.js items --reviews --go >> ../keepa-data/reviews.log 2>&1 &   # PAID (Keepa tokens) — only when the owner asks for the reviews read
 ```
 
 Then show the owner the first lines of each log (`tail -3 ../keepa-data/names.log ../keepa-data/prices.log`) once they appear.
@@ -61,9 +62,7 @@ Report in one or two lines: how far each read is (of 300,000 names / 500,000 pri
 Create a stop file; the run stops within ~5 seconds, after saving what it has read:
 
 ```
-touch /apps/production/keepa-data/STOP          # stops BOTH reads
-touch /apps/production/keepa-data/STOP-prices   # stops only the price read
-touch /apps/production/keepa-data/STOP-ranks    # stops only the names / ranks read
+touch /apps/production/keepa-data/STOP          # stops EVERY read (one file for all — owner, 2026-12-14)
 ```
 
 The log then ends with `STOPPED — everything read so far is saved`. Stop files are cleared by the next start.

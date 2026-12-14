@@ -26,13 +26,16 @@ Usage (from bcweb-server):
   node scripts/keepa.js items --csv                              a CSV extract from the database — ONLY when the owner asks (free)
   node scripts/keepa.js items --rank-today                       FREE — names (brand, title, group) + rank for every place with no name yet
                                                                  access (works with Keepa off; see RANK TODAY); --from / --to = a band
+  node scripts/keepa.js items --reviews [--refresh 90] [--from --to --max] [--go]
+                                                                 Keepa's stars + review count, top of the list down, only items not
+                                                                 read yet (~1.7 tokens an item; see REVIEWS above readReviews)
   node scripts/keepa.js items --prices [--from 1 --to 50000]     FREE — Buy Box price, new offers and rank for a band of places (default
                                                                  the whole list), our own Amazon access — 500k ≈ 14 h (see PRICE AND SELLERS)
 
 RUN / WATCH / STOP (owner, 2026-12-13: "start and stop it and watch its position and progress … rather than saying do 2k while I
   sleep"): the long run is `items --top 500000 --go` — it reads until stopped or done; each batch prints the time, count and place
   reached; `items --status` shows the position from any machine (the database). Stop = Ctrl+C / close the window, or create the file
-  keepa-data/STOP (every run) or STOP-prices / STOP-ranks / STOP-items (one kind) — how Claude or the VPS stops it: at once while waiting for tokens, else after the batch in hand is saved. The same
+  keepa-data/STOP — ONE file stops every run (owner, 2026-12-14: "use the same STOP file for all") — how Claude or the VPS stops it: at once while waiting for tokens, else after the batch in hand is saved. The same
   command again carries on. Saves are whole-file-or-nothing and database writes are transactions — a stop never half-saves.
 TOKENS: a command that spends tokens says what it will cost and STOPS unless --go is given (owner: "make sure we dont waste the
   calls"). `status` (1 token) needs no --go. utils/keepaApi.js waits for the refill rather than run the balance negative.
@@ -106,15 +109,13 @@ function askStop(why) {
   console.log('[keepa] stopping after this batch is saved …');
 }
 for (const sig of ['SIGINT', 'SIGHUP', 'SIGBREAK', 'SIGTERM']) process.on(sig, () => askStop(sig === 'SIGINT' ? 'Ctrl+C' : sig));
-// THE STOP FILES — how Claude (or anyone without the window, e.g. on the VPS) stops a background run cleanly. In keepa-data/:
-//   STOP            stops EVERY run (two can run side by side: names / ranks and prices)
-//   STOP-<kind>     stops only that kind: STOP-prices (items --prices), STOP-ranks (items --rank-today), STOP-items (the Keepa
-//                   item read), STOP-brands (brands)
-// Looked for every 5 s and LEFT in place (so every run sees it); a run removes the stop files that concern it when it STARTS, so an
-// old one never stops a new run. Long-running commands only (items, brands).
+// THE STOP FILE — how Claude (or anyone without the window, e.g. on the VPS) stops a background run cleanly: keepa-data/STOP stops
+// EVERY run (names, prices, reviews …). ONE file for all (owner, 2026-12-14: "use the same STOP file for all" — the per-kind
+// STOP-prices / STOP-ranks files are gone). Looked for every 5 s and LEFT in place (so every run sees it); a run removes it when it
+// STARTS, so an old one never stops a new run. Long-running commands only (items, brands).
 let stopTimer = null;
-function watchStopFile(kind) {
-  const files = [path.join(STORE_DIR, 'STOP'), path.join(STORE_DIR, `STOP-${kind}`)];
+function watchStopFile() {
+  const files = [path.join(STORE_DIR, 'STOP')];
   for (const f of files) if (fs.existsSync(f)) { fs.unlinkSync(f); console.log(`[keepa] an old ${path.basename(f)} file was removed`); }
   if (stopTimer) clearInterval(stopTimer);
   stopTimer = setInterval(() => {
@@ -279,7 +280,7 @@ async function readOnAmazon(listFile, asins) {
 }
 
 async function brands() {
-  watchStopFile('brands');
+  watchStopFile();
   const listFile = await pickList(positional[1]);
   const list = await getList(listFile);
   const top = Number(opt('--top', 200000));
@@ -597,6 +598,9 @@ async function itemsStatus(listFile, list) {
   if (!s.keepa_read) console.log('  no Keepa figures yet — `items --top 1000 --go`');
   else console.log(`[keepa] ${fmt(s.keepa_read)} items with Keepa figures · oldest ${s.keepa_oldest} (${daysOld(s.keepa_oldest)} days) · newest ${s.keepa_newest}`);
   console.log(`[keepa] ${fmt(s.ranks)} rank readings over ${s.rank_days} day${s.rank_days === 1 ? '' : 's'}`);
+  const v = await fstore.reviewStatus(listName(listFile));
+  console.log(v.read ? `[keepa] reviews read for ${fmt(v.read)} items (${fmt(v.with_reviews)} have reviews) · deepest place ${fmt(v.deepest)} · read ${v.oldest}${v.oldest !== v.newest ? ` to ${v.newest}` : ''}`
+    : '[keepa] no reviews read yet — `items --reviews --go`');
 }
 
 // items --load-db: one-off (and safe to repeat) — everything in keepa-data/ for this list into the database: the Keepa store (items,
@@ -626,7 +630,7 @@ async function loadDb(listFile, list) {
 }
 
 async function items() {
-  watchStopFile(flag('--prices') ? 'prices' : flag('--rank-today') ? 'ranks' : 'items');
+  watchStopFile();
   const listFile = await pickList(positional[1]);
   const list = await getList(listFile);
   const name = listName(listFile);
@@ -637,6 +641,7 @@ async function items() {
   if (flag('--load-db')) { await loadDb(listFile, list); return; }
   if (flag('--rank-today')) { await rankToday(listFile, list); return; }
   if (flag('--prices')) { await readPrices(listFile, list); return; }
+  if (flag('--reviews')) { await readReviews(listFile, list); return; }
   const top = Math.min(Number(opt('--top', 200)), list.asins.length);
   const refresh = opt('--refresh') !== null ? Number(opt('--refresh')) : null;     // re-read items read at least this many days ago
   const max = opt('--max') !== null ? Number(opt('--max')) : Infinity;             // read at most this many this run
@@ -801,6 +806,61 @@ async function readPrices(listFile, list) {
     const wait = PRICE_GAP_MS - (Date.now() - t0);
     if (wait > 0) await sp.sleep(wait);
   }
+}
+
+// REVIEWS (owner, 2026-12-14: "simply interested in the review score and number of reviews … history not necessary … put a date for
+// when the reviews were read … run through it again and only get the ones we haven't got yet"). Keepa's product read with its rating
+// option (~1.7 tokens an item, tested 2026-12-14), history off — only stats.current's RATING (16, stars × 10) and COUNT_REVIEWS (17).
+//   items --reviews [--go]                      top of the list down, every place with NO review read yet
+//   items --reviews --refresh 90 [--go]         …and those read 90+ days ago ("run through all again")
+//   items --reviews --from 1 --to 50000 --max 10000   a band / a cap
+// Saved after every call of 100 (fashion_review_read); stops cleanly (Ctrl+C / STOP file); the same command carries on.
+const RATING = 16; const COUNT_REVIEWS = 17;
+async function readReviews(listFile, list) {
+  const name = listName(listFile);
+  const from = Math.max(1, Number(opt('--from', 1)));
+  const to = Math.min(list.asins.length, Number(opt('--to', list.asins.length)));
+  if (!(from <= to)) throw new Error('--from / --to are places in the list, e.g. --from 1 --to 50000');
+  const refresh = opt('--refresh') !== null ? Number(opt('--refresh')) : null;
+  if (refresh !== null && !(refresh >= 0)) throw new Error('--refresh takes a number of days, e.g. --refresh 90');
+  const max = opt('--max') !== null ? Number(opt('--max')) : Infinity;
+  const wanted = (last) => !last || (refresh !== null && daysOld(last) >= refresh);
+  const bands = [];
+  for (let a = from; a <= to; a += CHUNK) bands.push([a, Math.min(a + CHUNK - 1, to)]);
+  let todoAll = 0;
+  for (const [a, b] of bands) todoAll += (await fstore.lastReviewReads(name, a, b)).filter((r) => wanted(r.last_read)).length;
+  const toRead = Math.min(todoAll, max);
+  const tokens = Math.ceil(toRead * 1.7);
+  const mins = Math.ceil(Math.max(0, tokens - 1200) / 20);
+  const takes = mins < 2 ? 'a minute or two' : mins < 90 ? `about ${mins} min` : mins < 2880 ? `about ${Math.round(mins / 6) / 10} h` : `about ${Math.round(mins / 144) / 10} days`;
+  console.log(`[keepa] reviews for places ${fmt(from)}–${fmt(to)}: ${fmt(todoAll)} to read${refresh !== null ? ` (none yet, or read ${refresh}+ days ago)` : ' (none read yet)'}`
+    + `${toRead < todoAll ? ` · this run reads ${fmt(toRead)} (--max)` : ''}`);
+  if (!toRead) return;
+  if (dryRun(`stars + review count for ${fmt(toRead)} items (${takes} on the Starter plan)`, tokens)) return;
+  const val = (v) => (Number.isFinite(v) && v >= 0 ? v : null);
+  let done = 0;
+  for (const [a, b] of bands) {
+    if (done >= toRead) break;
+    const todo = (await fstore.lastReviewReads(name, a, b)).filter((r) => wanted(r.last_read)).map((r) => r.asin).slice(0, toRead - done);
+    for (let i = 0; i < todo.length; i += 100) {
+      const part = todo.slice(i, i + 100);
+      const got = await keepa.products(part, { stats: 1, rating: true });
+      const today = londonDay();
+      const byAsin = new Map(got.map((p) => [p.asin, p]));
+      // Every asked item gets a row (NULLs when Keepa has nothing) so it isn't asked again until a refresh.
+      const rows = part.map((asin) => {
+        const cur = ((byAsin.get(asin) || {}).stats || {}).current || [];
+        const r = val(cur[RATING]);
+        return { asin, read_on: today, rating: r === null || r === 0 ? null : r / 10, reviews: val(cur[COUNT_REVIEWS]) };
+      });
+      await guard(() => fstore.saveReviewReads(rows));
+      done += part.length;
+      console.log(`[keepa] ${new Date().toLocaleTimeString('en-GB', { timeZone: 'Europe/London' })} reviews ${fmt(done)} / ${fmt(toRead)} `
+        + `· up to place ${fmt(placeOf(list, part[part.length - 1]))}`);
+      if (stopAsked) stopNow();
+    }
+  }
+  tokensLine();
 }
 
 async function ourBrands() {

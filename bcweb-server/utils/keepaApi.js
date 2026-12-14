@@ -131,11 +131,14 @@ async function bestSellers(cat, { month, year, range, variations, sublist } = {}
   return { asinList: l.asinList || [], categoryId: l.categoryId ?? cat, lastUpdate: l.lastUpdate ? keepaDate(l.lastUpdate) : null };
 }
 
-async function products(asins, { stats = 90, history = false } = {}) {
+// rating: Keepa's star rating + review count (csv types 16 / 17, also in stats.current) — up to 1 more token an item (tested
+// 2026-12-14: 17 tokens for 10 items), so the wait-for-tokens check counts 2 an item.
+async function products(asins, { stats = 90, history = false, rating = false } = {}) {
   const out = [];
   for (let i = 0; i < asins.length; i += 100) {
     const part = asins.slice(i, i + 100);
-    const j = await call('product', { asin: part.join(','), stats, history: history ? 1 : 0 }, { cost: part.length });
+    const j = await call('product', { asin: part.join(','), stats, history: history ? 1 : 0, rating: rating ? 1 : undefined },
+      { cost: part.length * (rating ? 2 : 1) });
     out.push(...(j.products || []));
   }
   return out;
