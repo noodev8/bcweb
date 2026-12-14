@@ -57,7 +57,7 @@ title, Fashion rank and group as read that day) and `….offers.json` (sellers /
 | "Where's the item store up to?" | `items --status` | 0 | seconds |
 | "Names" for new places / "fresh ranks" for a band | `items --rank-today` (every place with no name yet — after a new list, only the new entrants) · `items --rank-today --from 190000 --to 195000` (any band) | **0** (our Amazon access) | 5k ≈ 5 min · 200k ≈ 3 h |
 | "Load keepa-data into the database" (one-off, safe to repeat) | `items --load-db` | 0 | minutes |
-| "Start / watch / stop the read on the VPS" | follow `docs/keepa-vps-run.md` (the owner points Claude on the VPS at it) | 0 | — |
+| "Start / watch / stop the read on the VPS", "how is the (Amazon / Keepa) database load going" (= the free names + prices reads, not the reviews) | follow `docs/keepa-vps-run.md` (the owner points Claude on the VPS at it) | 0 | — |
 | "Reviews" — stars + review count (owner, 2026-12-14) | `items --reviews` (top down, only items not read yet) · `--refresh 90` (again) · `--from/--to/--max` · dry run first, then `--go` | **~1.7 an item** (Keepa rating option) → `fashion_review_read` | 20 tokens a minute: 500k ≈ 29½ days |
 | "Price and sellers" for the list (free) | `items --prices` (all) · `--from 1 --to 50000` (a band) | **0** (our Amazon access, getCompetitivePricing) | ~9½ items a second: 500k ≈ 15 h |
 | "Take it to 50k" / "refresh anything a month old" | `items --top 50000 --go` · `items --top 200000 --refresh 30 --max 28000 --go` | 1 an item | ~28,800 a day |

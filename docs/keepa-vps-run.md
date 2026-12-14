@@ -46,16 +46,30 @@ Either read can be started alone if the owner only asks for one.
 
 ## Progress (when the owner asks)
 
-- The logs: `tail -2 /apps/production/keepa-data/names.log /apps/production/keepa-data/prices.log` — the names read prints every
-  10,000 items, the price read every 1,000 with the time and the place reached.
-- The database (works from any machine): how many places have a price read today, how many a name —
+**"How's the load going" / "the Amazon database load" / "the Keepa load" = the two FREE reads above** (names + prices, our own
+Amazon access, hours). Answer about those first. The paid reviews read (`items --reviews --go`, Keepa tokens, ~30 days) is a
+separate, slow extra: give it one line at the end, never as "the load". The names and prices are what the owner works from.
+(2026-12-14: Claude answered with only the reviews read, "28 days", when the free reads had finished at lunchtime. Don't repeat that.)
+
+Check all three, in this order:
+
+1. **What is running:** `pgrep -af "keepa.js items"`. If a read is not listed, it has finished or been stopped.
+2. **Logs:** `tail -3 /apps/production/keepa-data/{names,prices,reviews}.log`. Neither free read prints a "finished" line. A read
+   that is no longer running and whose last line is `N / N` (prices: `up to place 500,000`) has finished. `stop asked (STOP file)` /
+   `STOPPED` means it was stopped (often then restarted, so read the WHOLE log, not just the tail: one job can be several runs).
+3. **The database:** coverage of the WHOLE newest list. Don't use "today" alone, because a run that crosses midnight saves its reads
+   under two dates.
 
 ```
 cd /apps/production/bcweb-server
-node -e "require('dotenv').config();const {pool}=require('./database');(async()=>{const r=await pool.query(\"SELECT (SELECT count(*) FROM fashion_price_read WHERE read_on=CURRENT_DATE)::int prices_today, (SELECT count(*) FROM fashion_item)::int items_with_names, (SELECT count(*) FROM fashion_rank WHERE source='amazon' AND read_on=CURRENT_DATE)::int ranks_today\");console.log(r.rows[0]);await pool.end();})()"
+node -e "require('dotenv').config();const {pool}=require('./database');(async()=>{const r=await pool.query(\"WITH l AS (SELECT list_name FROM fashion_list_info ORDER BY pulled_on DESC, loaded_at DESC LIMIT 1), p AS (SELECT f.place, f.asin FROM fashion_list f JOIN l USING (list_name)) SELECT (SELECT list_name FROM l) list, count(*)::int places, count(i.asin) FILTER (WHERE COALESCE(i.title,'')<>'')::int named, count(*) FILTER (WHERE EXISTS (SELECT 1 FROM fashion_price_read r WHERE r.asin=p.asin AND r.read_on >= (SELECT pulled_on FROM fashion_list_info JOIN l USING (list_name))))::int priced, (SELECT max(read_on)::text FROM fashion_price_read) last_price_day FROM p LEFT JOIN fashion_item i ON i.asin=p.asin\");console.log(r.rows[0]);await pool.end();})()"
 ```
 
-Report in one or two lines: how far each read is (of 300,000 names / 500,000 prices) and when it should finish at its pace.
+**Done** = `named` and `priced` are about equal to `places`. About 1,100 of the 500k get no name, probably because Amazon doesn't
+return those listings (not checked). Reviews position: `node scripts/keepa.js items --status` (last line).
+
+Report like this: names X / 500k and prices Y / 500k, each finished (when) or running (where it is, and when it should finish at
+its pace), then one line on reviews (place reached, ~17,800 a day).
 
 ## Stop (when the owner says stop) — never kill the process
 
@@ -96,6 +110,6 @@ Both commands use the NEWEST list by default. An older list: put its name after 
 
 ## Don't
 
-- Don't run anything with `--go` (that spends Keepa tokens — the subscription is cancelled).
+- Don't run anything with `--go` (it spends Keepa tokens) unless the owner asks for it. The reviews read is the only one, and only while Keepa is paid up (to 13 Jan 2027).
 - Don't run `items --csv` unless the owner asks for an extract (it writes to Downloads on the PC; on the VPS give `--out <path>`).
 - Don't change the code, the crontab or the database schema from the VPS — tell the owner and do it on the PC.
