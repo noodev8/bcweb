@@ -93,41 +93,6 @@ if d['kind'] == 'brands':
           {1: '#,##0', 5: '#,##0'}, freeze='B2')
     carry = sum(1 for b in d['brands'] if b['carry'])
     print(f"[keepa] sheet: {len(d['brands'])} brands ({len(d['brands']) - carry} we don't carry), {len(d['styles'])} styles")
-elif d['kind'] == 'items':
-    # Streaming (write-only) workbook: the item store grows towards 200k rows (owner's plan, 2026-12-13), too big for a normal
-    # openpyxl sheet. Only the title and header cells are styled; Arial is made the workbook's default font.
-    from openpyxl.cell import WriteOnlyCell
-    from openpyxl.utils.indexed_list import IndexedList
-    wb = Workbook(write_only=True)
-    wb._fonts = IndexedList([Font(name=FONT, size=10)])
-    ws = wb.create_sheet('Items')
-    cols = [('Place in Keepa list', 9), ('Fashion rank now', 10), ('Rank 90-day avg', 10), ('Brand', 20), ('We carry brand', 8),
-            ('Title', 60), ('Amazon group', 12), ('Type', 14), ('Category', 40), ('Lowest new £ now', 9), ('Lowest new £ 90-day avg', 9),
-            ('Amazon sells £', 9), ('Sellers', 7), ('Bought in past month', 9), ('Bought: % vs 90-day avg (+ = up)', 9),
-            ('Rank drops 30 days', 8), ('Rank drops 90 days', 8), ('Referral fee %', 7), ('Listed since', 11), ('Sizes / colours', 8),
-            ('Colour', 14), ('Size', 12), ('ASIN', 13), ('Parent ASIN', 13), ('Read on', 11)]
-    for i, (h, w) in enumerate(cols, 1):
-        ws.column_dimensions[get_column_letter(i)].width = w
-    ws.freeze_panes = 'D3'
-    n = len(d['rows'])
-    ws.auto_filter.ref = f"A2:{get_column_letter(len(cols))}{n + 2}"
-    t = WriteOnlyCell(ws, value=f"{d['title']}. One row per item, in Keepa's order. Rank = Amazon's Fashion rank (Keepa). Lowest new = the cheapest new offer "
-                                f"(stands in for the Buy Box, which Keepa charges extra for). Bought in past month = Amazon's own figure (a floor: 50 = 50+), "
-                                f"blank = Amazon shows none. Rank drops = times the rank jumped up, roughly one sale each. Read on = the day Keepa's figures were read. Read only.")
-    t.font = Font(name=FONT, size=10, italic=True, color='666666')
-    ws.append([t])
-    hdr = []
-    for h, _ in cols:
-        c = WriteOnlyCell(ws, value=h)
-        c.font = Font(name=FONT, size=10, bold=True)
-        c.alignment = Alignment(wrap_text=True, vertical='bottom')
-        hdr.append(c)
-    ws.append(hdr)
-    for r in d['rows']:
-        ws.append([r['place'], r['rank'], r['rank90'], r['brand'], 'Yes' if r['carry'] else 'No', r['title'], r['group'], r['type'], r['category'],
-                   r['new_low'], r['new_low90'], r['amazon'], r['offers'], r['monthly'], r['monthly_change'], r['drops30'], r['drops90'],
-                   r['referral'], r['listed'], r['variations'], r['colour'], r['size'], r['asin'], r['parent'], r.get('read_on')])
-    print(f"[keepa] sheet: {n} items")
 else:
     ws = wb.active
     ws.title = 'Brands'

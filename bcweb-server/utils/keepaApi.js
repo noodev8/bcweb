@@ -4,7 +4,7 @@ Util: keepaApi — THE one place BCWEB calls Keepa (owner, 2026-12-13)
 =======================================================================================================================================
 Purpose: Keepa (api.keepa.com) holds what Amazon's own API doesn't give: the Fashion Best Sellers list (top 500,000, one per style,
          and the same list for any of the last 36 months), who sells what (Seller Finder, seller objects with their top brands and
-         business details), and Amazon's "bought in past month". Used ONLY by scripts/keepa.js (the /keepa skill) — no screen, no
+         business details), and stars + review count (Keepa's sales figures are not used — owner, 2026-12-15). Used ONLY by scripts/keepa.js (the /keepa skill) — no screen, no
          cron, no database. The owner subscribes a month at a time ("I can subscribe/unsubscribe whenever I want"), so Keepa being OFF
          is a normal state: every call then fails with a KeepaOff error carrying one plain sentence, never a stack trace.
          Docs read 2026-12-13: keepa.com/api-docs/*.html (request-basics, plans-tokens, best-sellers, product, product-finder, seller,
