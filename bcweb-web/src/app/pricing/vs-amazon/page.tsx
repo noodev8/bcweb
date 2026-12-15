@@ -15,7 +15,9 @@ Purpose: Find the styles where Shopify and Amazon DIFFER and match one side to t
          No review date, no confirm: the button says what it writes. Shopify is live at once; Amazon is sent straight away.
 
 Opens on Different (higher + lower); busiest Amazon sellers first (30 days), headers re-sort. A matched row stays on screen with what
-was done until Reset, so it doesn't vanish from under the press. CUT (✕, owner 2026-12-09): a soft hide off this view only — nothing is
+was done until Reset, so it doesn't vanish from under the press. SET ALL (owner, 2026-12-15): "Set Shopify to Amazon on all N" presses
+Set Shopify on every row on screen that still differs — after the search and the cuts, in the view shown — one style at a time through
+the same route, each row getting its own outcome line. The cut is how a style is kept out of it. CUT (✕, owner 2026-12-09): a soft hide off this view only — nothing is
 written, the counts drop it, and Reset is the only way back (the same plain hide as Inventory / Amazon Order).
 
 Search: the Inventory Contains / Does not contain rule — plain substrings, stacked steps, ANDed — over title, groupid, segment, codes
@@ -106,6 +108,7 @@ function VsAmazonContent() {
   // Presses: the row's outcome line, and the rows pressed this visit — kept on screen whatever the view, until Reset.
   const [rowMsg, setRowMsg] = useState<Record<string, { ok: boolean; text: string }>>({});
   const [busyRow, setBusyRow] = useState<string | null>(null);
+  const [bulk, setBulk] = useState<{ done: number; total: number } | null>(null);
   const [cut, setCut] = useState<Set<string>>(new Set());
 
   function onFind(e: React.SyntheticEvent) {
@@ -150,13 +153,32 @@ function VsAmazonContent() {
     amz: (r) => r.amz_30d,
   });
 
-  async function onMatch(r: VsAmazonRow, side: 'shopify' | 'amazon') {
+  // One press on one row; false = logged out, stop. The re-read is left to the caller so Set all re-reads once at the end.
+  async function matchOne(r: VsAmazonRow, side: 'shopify' | 'amazon'): Promise<boolean> {
     setBusyRow(r.groupid);
     const res = await matchVsAmazon(r.groupid, side);
     setBusyRow(null);
-    if (res.return_code === 'UNAUTHORIZED') { logout(); return; }
+    if (res.return_code === 'UNAUTHORIZED') { logout(); return false; }
     const msg = res.success && res.data ? outcomeText(res.data) : { ok: false, text: res.error || 'Failed' };
     setRowMsg((m) => ({ ...m, [r.groupid]: msg }));
+    return true;
+  }
+
+  async function onMatch(r: VsAmazonRow, side: 'shopify' | 'amazon') {
+    if (await matchOne(r, side)) await refresh();
+  }
+
+  // Set all: every row on screen that still differs and hasn't been pressed this visit, in screen order, one at a time.
+  const toSetAll = sorted.filter((r) => (r.compare === 'higher' || r.compare === 'lower') && r.amazon_top !== null && !rowMsg[r.groupid]);
+  async function onSetAll() {
+    const rows = toSetAll;
+    if (!rows.length) return;
+    setBulk({ done: 0, total: rows.length });
+    for (let i = 0; i < rows.length; i++) {
+      if (!(await matchOne(rows[i], 'shopify'))) break;
+      setBulk({ done: i + 1, total: rows.length });
+    }
+    setBulk(null);
     await refresh();
   }
 
@@ -233,6 +255,17 @@ function VsAmazonContent() {
             {v.label} · {counts[v.key]}
           </button>
         ))}
+        {(toSetAll.length > 0 || bulk) && (
+          <button
+            type="button"
+            disabled={!!bulk || busyRow !== null}
+            onClick={onSetAll}
+            title="Set Shopify to Amazon's price on every row shown below — cut (✕) the ones to leave alone first"
+            className="whitespace-nowrap rounded-md bg-slate-800 px-3 py-1 text-xs font-medium text-white hover:bg-slate-900 disabled:cursor-not-allowed disabled:bg-slate-400"
+          >
+            {bulk ? `Setting ${bulk.done} of ${bulk.total}…` : `Set Shopify to Amazon on all ${toSetAll.length}`}
+          </button>
+        )}
         <span className="text-xs text-slate-400">Amazon = its dearest size in stock there. Shopify changes go live at once{VS_AMAZON_SET_AMAZON ? '; Amazon is sent straight away' : ''}.</span>
       </div>
 
@@ -260,6 +293,7 @@ function VsAmazonContent() {
                 const msg = rowMsg[r.groupid];
                 const differs = r.compare === 'higher' || r.compare === 'lower';
                 const working = busyRow === r.groupid;
+                const locked = working || !!bulk;
                 return (
                   <tr key={r.groupid} className="align-top hover:bg-slate-50">
                     <td className="px-4 py-2">
@@ -300,7 +334,7 @@ function VsAmazonContent() {
                         <div className="flex flex-wrap gap-1.5">
                           <button
                             type="button"
-                            disabled={working || r.amazon_top === null}
+                            disabled={locked || r.amazon_top === null}
                             onClick={() => onMatch(r, 'shopify')}
                             // Green = the press puts Shopify UP, red = DOWN (owner, 2026-12-09).
                             className={'whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-medium text-white disabled:cursor-not-allowed disabled:bg-slate-300 '
@@ -312,7 +346,7 @@ function VsAmazonContent() {
                           {VS_AMAZON_SET_AMAZON && r.amazon_single && r.shopify_price !== null && (
                             <button
                               type="button"
-                              disabled={working}
+                              disabled={locked}
                               onClick={() => onMatch(r, 'amazon')}
                               className="whitespace-nowrap rounded-md bg-amber-500 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:bg-slate-300"
                             >
