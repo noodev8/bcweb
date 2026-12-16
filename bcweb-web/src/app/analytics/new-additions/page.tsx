@@ -110,7 +110,8 @@ THE LAYOUT (kept from the 2026-10-27/29 rounds — owner: "way to much going on"
     and just the sizes that have not sold anything yet"): beside Cut / Refresh, plain like them — opens /amz/new-cards, the white
     tiles at Amazon (live or on the way) as price cards, the soft cuts left out, OLDEST-added style first (owner, same day: the older ones are priced first).
     With rows SELECTED it opens just those styles (?only=; owner, 2026-11-23: "If none selected, show whats on the screen") — EVERY size of
-    them at Amazon, sold or not (owner, 2026-12-05: picked to reprice, so wanted whole). The drop-down's sold/stock grid, Amazon upload file and product links went (the drills link on; AMZ loaded has
+    them at Amazon, sold or not (owner, 2026-12-05: picked to reprice, so wanted whole). BACK from the cards (owner,
+    2026-12-16) lands on the row you picked — any visit with ?sel= scrolls its first selected row into view (rowRef). The drop-down's sold/stock grid, Amazon upload file and product links went (the drills link on; AMZ loaded has
     the upload file) — git history.
 
 NO DUE SWITCH — A REVIEW COLUMN INSTEAD (owner, 2026-11-06: the team sets long or short review dates on the other pricing screens,
@@ -633,6 +634,16 @@ function NewAdditionsPageInner() {
     return () => ro.disconnect();
   }, []);
 
+  // BACK TO THE ROW YOU CAME FROM (owner, 2026-12-16: back from the Buy Box cards "puts me at the top of the list"): a page opened
+  // with ?sel= (the Buy Box cards' and the drills' Back carry it in ?from=) scrolls its first selected row to the middle of the
+  // screen, once, when that row first draws. A callback ref, no effect; two frames so it lands after the router's scroll to the top.
+  const scrollTo = useRef<string | null>(selected[0] ?? null);
+  const rowRef = useCallback((id: string) => (el: HTMLTableRowElement | null) => {
+    if (!el || scrollTo.current !== id) return;
+    scrollTo.current = null;
+    requestAnimationFrame(() => requestAnimationFrame(() => el.scrollIntoView({ block: 'center' })));
+  }, []);
+
   const soldPct = pct(totals.sold, totals.skus);
 
   return (
@@ -798,7 +809,7 @@ function NewAdditionsPageInner() {
                           const fade = x.done ? 'opacity-50' : '';   // sold = sorted (faded), as on the style view
                           const cell = 'border-l border-slate-100 py-2 pl-3 pr-4 align-middle tabular-nums ' + fade;
                           return (
-                            <tr key={r.code} onMouseDown={noTextSelect} onClick={(e) => clickRow(e, r.code)} aria-selected={isSel}
+                            <tr key={r.code} ref={rowRef(r.code)} onMouseDown={noTextSelect} onClick={(e) => clickRow(e, r.code)} aria-selected={isSel}
                                 className={'cursor-pointer border-t border-slate-100 first:border-t-0 ' + (isSel ? 'bg-brand-50' : '')}>
                               <td className="py-2 pl-4 pr-3 align-middle">
                                 <div className={'flex items-center gap-3 ' + fade}>
@@ -930,6 +941,7 @@ function NewAdditionsPageInner() {
                         return (
                           <Fragment key={g.key}>
                           <tr
+                            ref={rowRef(g.key)}
                             onMouseDown={noTextSelect}
                             onClick={(e) => clickRow(e, g.key)}
                             aria-selected={isSel}
