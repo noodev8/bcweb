@@ -116,7 +116,8 @@ Purpose: Landing screen for the Amazon Order module — every managed Amazon SKU
          empty. The case that asked for it: L7514-15 wasn't listed when it was created (poor Amazon ranking), later showed up as a
          candidate, and the operator came here to pick it and found nothing. Same row shape as `rows`, but a SEPARATE array, so
          nothing that reads `rows` (the Hot line, Can't get's counts, the ~520 list) sees them; the page shows them only under a
-         search. One row per skumap size with no amzfeed row, for any style with local stock in one of those sizes — 0-stock sizes of
+         search. One row per skumap size with no amzfeed row, for any style with stock in one of those sizes (shelf, flagged for
+         Amazon, staged at C3-Amazon or on an Amazon order — 2026-12-16, a first FBA trip hid the style) — 0-stock sizes of
          that style come too, because Order is open on them (owner: "leave it to the operator if they want to order a potential high
          ranking winner"). Pick is open as well: a pick needs only shelf stock, and the FNSKU it lacks is checked at Pack
          (amz-shipment-pack.js → NO_SKU), by which time the listing is normally there. Birkenstock is left out — never on Amazon.
@@ -332,7 +333,8 @@ router.get('/', async (req, res) => {
       ORDER BY COALESCE(${safeNumeric('m.amzprofit')}, amzpend.unit_profit) * COALESCE(a.amzsold,0) DESC NULLS LAST, a.code
     `);
 
-    // OFF AMAZON — see `off_amazon` in the header. A style qualifies when one of its not-listed sizes has local stock; then EVERY
+    // OFF AMAZON — see `off_amazon` in the header. A style qualifies when one of its not-listed sizes has any stock (shelf, flagged
+    // for Amazon, staged at C3-Amazon or on an Amazon order); then EVERY
     // not-listed size of it comes, 0-stock ones included, so Order can be typed against any size. Amazon-only columns are written as
     // NULL/0 in SQL so both result sets go through the one toRow below.
     const off = await query(`
@@ -371,7 +373,16 @@ router.get('/', async (req, res) => {
       LEFT JOIN staged ON staged.code = u.code
       LEFT JOIN ord ON ord.code = u.code
       ${noSupplyJoinSql('u.code')}
-      WHERE u.groupid IN (SELECT u2.groupid FROM unlisted u2 JOIN loc l2 ON l2.code = u2.code)
+      -- Any stock qualifies, not just shelf stock: a style on its first trip to Amazon has all its units flagged / staged at
+      -- C3-Amazon / on an Amazon order before Amazon lists it, and shelf-only made it vanish from both views (1201-HUGO-COGNAC,
+      -- owner 2026-12-16).
+      WHERE u.groupid IN (
+        SELECT u2.groupid FROM unlisted u2
+        WHERE EXISTS (SELECT 1 FROM loc WHERE loc.code = u2.code)
+           OR EXISTS (SELECT 1 FROM pending WHERE pending.code = u2.code)
+           OR EXISTS (SELECT 1 FROM staged WHERE staged.code = u2.code)
+           OR EXISTS (SELECT 1 FROM ord WHERE ord.code = u2.code)
+      )
       ORDER BY u.groupid, u.code
     `);
 
