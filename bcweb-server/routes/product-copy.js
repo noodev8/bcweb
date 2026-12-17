@@ -8,7 +8,7 @@ Purpose: CLONE an existing product to a brand-new groupid — the legacy "Copy" 
          twin (e.g. the Narrow Arizona -> the Regular one), where everything but the barcodes and the width is the same.
 
          What we deliberately copy vs reset (owner-confirmed — "be careful with what we copy, ensure the user enters the right info"):
-           COPIED  — skusummary header incl. ALL pricing (cost/rrp/shopifyprice/min/max/tax), brand/colour/segment/season/width/material,
+           COPIED  — skusummary header incl. ALL pricing (cost/rrp/shopifyprice/min/max/tax), brand/colour/season/width/material (segment left BLANK — not used, owner 2026-12-16),
                      supplier; attributes (gender/producttype); the size list (skumap: optionsize/display, uksize, cost & amazon seed
                      values, and a size's own VAT exception, skumap.tax — utils/vat.js). The title is copied too (see the Birkenstock
                      width rule below).
@@ -147,7 +147,8 @@ router.post('/', async (req, res) => {
           created, updated, created_at, updated_date, next_shopify_price_review, shopifychange, portfolio_status
         )
         SELECT
-          $2, brand, colour, colourmap, segment, season, width, material, supplier, '', $3,
+          $2, brand, colour, colourmap, '', season,   -- segment left blank: not used any more (owner, 2026-12-16)
+          width, material, supplier, '', $3,
           rrp, shopifyprice, minshopifyprice, maxshopifyprice, cost, tax, 0, googlestatus, googlecampaign,
           -- portfolio_status is NOT copied: a clone of a WINNER is a new product with no sales of its own. It starts NEW (owner,
           -- 2026-09-24), with a NULL portfolio_status_at until the next Update assesses it.

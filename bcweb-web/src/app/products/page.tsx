@@ -10,8 +10,9 @@ Purpose: Entry screen for the Add / Modify Product module. Master-detail:
          finds nothing, that empty state is the cue to create a new product (creation arrives in a later stage).
 
          Edit Stage 1: the attribute/enum fields are editable dropdowns with a SAVE (POST /product-update): brand, colour, product type,
-         gender, segment, season — and MATERIAL (2026-11-01, a free-text box suggesting eBay's standard words; eBay requires it as
-         "Upper Material"). Title and sizes are editable too (own save endpoints); price stays read-only for now (its own later stage).
+         gender, season — and MATERIAL (2026-11-01, a free-text box suggesting eBay's standard words; eBay requires it as
+         "Upper Material"). NO SEGMENT (owner, 2026-12-16: "We are not using segment anymore"): off both forms; a new product is
+         saved blank, an edit keeps whatever segment the style already has (the server leaves it alone when none is sent). Title and sizes are editable too (own save endpoints); price stays read-only for now (its own later stage).
 
          Create: when a search finds nothing, the empty state becomes a "create new product" form (same header fields) that writes the
          basics for a brand-new groupid via POST /product-create, then loads it into the normal edit panel to carry on (sizes, price, …).
@@ -88,7 +89,7 @@ function MaterialInput({ value, onChange, id }: { value: string; onChange: (v: s
 // Pull the editable header fields out of a loaded product (null -> '' so they bind to inputs cleanly).
 function fieldsFromDetail(d: ProductDetail): ProductEditFields {
   return {
-    brand: d.brand ?? '', colour: d.colour ?? '', segment: d.segment ?? '',
+    brand: d.brand ?? '', colour: d.colour ?? '',
     season: d.season ?? '', gender: d.gender ?? '', producttype: d.producttype ?? '', title: d.title ?? '',
     material: d.material ?? '',
   };
@@ -181,7 +182,7 @@ function GroupIdHeading({ groupid }: { groupid: string }) {
 
 // A blank set of editable header fields — the starting point for a brand-new product.
 const emptyFields: ProductEditFields = {
-  brand: '', colour: '', segment: '', season: '', gender: '', producttype: '', title: '', material: '',
+  brand: '', colour: '', season: '', gender: '', producttype: '', title: '', material: '',
 };
 
 // Sensible gender/season defaults per product type, applied when the user picks a Product Type on a NEW product (the common case is
@@ -281,7 +282,6 @@ function NewProductForm({
         <EditSelect label="Colour" value={fields.colour} options={lookups?.colours || []} onChange={(v) => set('colour', v)} />
         <EditSelect label="Product Type" value={fields.producttype} options={lookups?.productTypes || []} onChange={setProductType} />
         <EditSelect label="Gender" value={fields.gender} options={lookups?.genders || []} onChange={(v) => set('gender', v)} />
-        <EditSelect label="Segment" value={fields.segment} options={lookups?.segments || []} onChange={(v) => set('segment', v)} mono />
         <EditSelect label="Season" value={fields.season} options={lookups?.seasons || []} onChange={(v) => set('season', v)} />
         <MaterialInput id="new-material" value={fields.material} onChange={(v) => set('material', v)} />
       </div>
@@ -733,7 +733,6 @@ function ProductsContent() {
                           <EditSelect label="Colour" value={edit.colour} options={lookups?.colours || []} onChange={(v) => setField('colour', v)} />
                           <EditSelect label="Product Type" value={edit.producttype} options={lookups?.productTypes || []} onChange={(v) => setField('producttype', v)} />
                           <EditSelect label="Gender" value={edit.gender} options={lookups?.genders || []} onChange={(v) => setField('gender', v)} />
-                          <EditSelect label="Segment" value={edit.segment} options={lookups?.segments || []} onChange={(v) => setField('segment', v)} mono />
                           <EditSelect label="Season" value={edit.season} options={lookups?.seasons || []} onChange={(v) => setField('season', v)} />
                           <MaterialInput id="edit-material" value={edit.material} onChange={(v) => setField('material', v)} />
                         </div>

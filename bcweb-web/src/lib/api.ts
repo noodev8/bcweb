@@ -309,7 +309,7 @@ export interface ProductLookups {
 }
 // Editable header fields. Mirrors the POST /product-update payload (minus groupid).
 export interface ProductEditFields {
-  brand: string; colour: string; segment: string; season: string; gender: string; producttype: string; title: string;
+  brand: string; colour: string; season: string; gender: string; producttype: string; title: string;   // no segment: not set by hand any more (owner, 2026-12-16)
   material: string;   // skusummary.material — eBay's "Upper Material" (2026-11-01)
 }
 // Suggested price prefill from the birktracker order book — present only for an UNPRICED Birkenstock style with a match.
@@ -1330,7 +1330,7 @@ export function deleteProduct(groupid: string, confirm: string) {
   );
 }
 
-// Edit Stage 1 — save the attribute/enum fields (brand, colour, segment, season -> skusummary; gender, producttype -> attributes).
+// Edit Stage 1 — save the attribute/enum fields (brand, colour, season -> skusummary; gender, producttype -> attributes).
 export function updateProduct(groupid: string, fields: ProductEditFields) {
   return request<{ groupid: string; saved: ProductEditFields; shopify?: ShopifyPushResult }>(
     { url: '/product-update', method: 'POST', data: { groupid, ...fields } },

@@ -4,7 +4,7 @@ API Route: product_update
 =======================================================================================================================================
 Method: POST
 Purpose: Save the product's header ATTRIBUTE fields. These span three tables, so the write is atomic (withTransaction):
-           - skusummary: brand, colour, segment, season, material   (+ `updated` audit stamp)
+           - skusummary: brand, colour, segment (kept when not sent — off the form, owner 2026-12-16), season, material   (+ `updated` audit stamp)
            - attributes: gender, producttype              (+ `updated`); INSERTs a row if the product has none yet
            - title:      shopifytitle                      (+ `updated`); INSERTs a row if the product has none yet
          Deliberately NOT in scope here (own stages, different rules): price/cost/rrp/tax, width, sizes. MATERIAL joined the header fields
@@ -70,7 +70,8 @@ router.post('/', async (req, res) => {
     // Normalise the editable fields to trimmed strings (empty stays '' — matches the legacy blank convention).
     const brand = (body.brand || '').trim();
     const colour = (body.colour || '').trim();
-    const segment = (body.segment || '').trim();
+    // SEGMENT is off the edit form (owner, 2026-12-16: not used any more) — not sent = keep the style's segment as it is (null -> COALESCE).
+    const segment = body.segment === undefined || body.segment === null ? null : String(body.segment).trim();
     const season = (body.season || '').trim();
     const material = (body.material || '').trim().slice(0, 65);   // eBay's limit for an item specific
     const gender = (body.gender || '').trim();
@@ -87,7 +88,7 @@ router.post('/', async (req, res) => {
       // 1) skusummary header fields. RETURNING confirms the product exists; 0 rows -> abort the whole unit (rollback) as NOT_FOUND.
       const ss = await client.query(`
         UPDATE skusummary
-           SET brand = $2, colour = $3, segment = $4, season = $5, material = $6, updated = ${UPDATED_EXPR}, updated_date = now()
+           SET brand = $2, colour = $3, segment = COALESCE($4, segment), season = $5, material = $6, updated = ${UPDATED_EXPR}, updated_date = now()
          WHERE groupid = $1
          RETURNING groupid
       `, [groupid, brand, colour, segment, season, material]);
