@@ -26,7 +26,8 @@ THE FILTER IS UNCHANGED — it is the proven part of this screen and the redesig
   - Two boxes: Contains / Does not contain. Either or both may be filled. Enter or Find applies them, then clears them; each Find
     narrows what is ALREADY on screen ("Arizona" -> not "EVA" -> "black"). Steps are display-only; to undo, Reset.
     EXCEPT when the narrowing would empty the list: then the Find is treated as a brand-new search instead (see onFind) — the
-    operator was starting a new hunt, not narrowing ("ARIZONA" then "IVES" = just IVES).
+    operator was starting a new hunt, not narrowing ("ARIZONA" then "IVES" = just IVES). And a Find on an EMPTY list (nothing
+    matched, or all cut) always resets first (owner, 2026-12-16).
   - Size box: narrow to styles holding that size ON THE SHELF (local only — the shop question: what can be handed to the customer in
     front of you), and each card then LEADS with that size's shelf count plus any Amazon/on-order remainder (InvStyleCard). A
     single value kept apart from the text steps, since it is the criterion swapped mid-call.
@@ -730,7 +731,11 @@ function InventoryPageContent() {
       // change of mind, not an impossible both-at-once (which would match only the year-round 'Any' styles and look broken).
       season: nextSeason ?? seasonFilter,
     };
-    const startFresh = hadFilters && applyCriteria(indexed, merged).length === 0;
+    // AN EMPTY LIST ALWAYS STARTS FRESH (owner, 2026-12-16: a search found nothing, the next one "is searching on an empty list"):
+    // when nothing is on screen (no match, or every match cut) the next Find resets first, whatever the probe says. The probe counts
+    // the CUTS too, so narrowing to only cut styles counts as empty as well.
+    const emptyNow = visible.length === 0 && (hadFilters || cut.size > 0);
+    const startFresh = emptyNow || (hadFilters && applyCriteria(indexed, merged).every((x) => cut.has(x.row.groupid)));
 
     if (startFresh) {
       setSteps(next);
