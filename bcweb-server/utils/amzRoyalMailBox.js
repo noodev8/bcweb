@@ -121,7 +121,7 @@ async function start({ by, key, lines, dims, refill }) {
 
 async function run(j, box, parts) {
   let planId = null; // a plan of this run's own that may still be cancelled
-  let b = null;
+  let b;
   try {
     say('Checking Amazon', j);
     const prior = await bookedPlan(j.key);
@@ -297,7 +297,7 @@ async function ensureTracking(b, o, by) {
   try {
     await inbound.sendTracking(b, [{ boxId: o.boxId, trackingId }], 'Sending the Royal Mail tracking to Amazon');
   } catch (e) {
-    throw new Error(`The tracking ${trackingId} isn’t on Amazon: ${e.message}`);
+    throw new Error(`The tracking ${trackingId} isn’t on Amazon: ${e.message}`, { cause: e });
   }
   o.trackingNumber = trackingId;
   logActivity({ who: by, section: SECTION, log: `Royal Mail tracking sent to Amazon: ${o.boxId} ${trackingId}` });

@@ -141,7 +141,7 @@ async function readTeamWeek(db) {
 
     // The credit, on AFTER.
     let result = null;
-    let pairs = 0;
+    let pairs;
     let extra = 0;
     if (!after) p.waiting += 1;
     else {

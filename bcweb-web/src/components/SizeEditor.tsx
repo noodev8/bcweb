@@ -72,6 +72,8 @@ function CodingToggle({ value, onChange, brand, gender }: { value: SizeCoding; o
 // grey for ever. A fixed-width slot so the barcode boxes line up.
 const SENT_STALE_DAYS = 2;
 function AmzTag({ size }: { size?: ProductSize }) {
+  // The clock for "stale" — taken once in state, never during a render (react-hooks/purity).
+  const [now] = useState(() => Date.now());
   const base = 'inline-block w-10 shrink-0 rounded px-1 py-0.5 text-center text-[10px] font-semibold';
   if (size?.amz === 'on') {
     return <span className={`${base} bg-green-100 text-green-700`} title={`On Amazon (FBA) · ${size.amzLive ?? 0} live · ${size.amzTotal ?? 0} total at FBA`}>AMZ</span>;
@@ -79,7 +81,7 @@ function AmzTag({ size }: { size?: ProductSize }) {
   if (size?.amz === 'sent') {
     const at = size.amzSentAt ? new Date(size.amzSentAt) : null;
     const when = at ? at.toLocaleString('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'just now';
-    const stale = at !== null && Date.now() - at.getTime() > SENT_STALE_DAYS * 86400000;
+    const stale = at !== null && now - at.getTime() > SENT_STALE_DAYS * 86400000;
     return stale ? (
       <span className={`${base} bg-amber-100 text-amber-700`} title={`Sent to Amazon ${when} but still not seen back — check it in Seller Central (Manage All Inventory).`}>AMZ</span>
     ) : (
