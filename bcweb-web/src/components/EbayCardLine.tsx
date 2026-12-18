@@ -23,7 +23,7 @@ THE STATES (server routes/style-price.js — the Style price screen's read, rule
 The read is per STYLE, cached by SWR (sister-size cards share it) and re-read when List is opened, so a price just Set is in the
 defaults. Nothing here changes a pricing rule — the writes are the eBay screen's own routes.
 NO "eBay noted" LINE (owner, 2026-12-05: eBay's publish notices — e.g. about when sale funds are paid out — "I no longer want to see
-         that there"): the card says Listed + the link only. The eBay screen's Not on eBay list still shows them (NotOnEbay.tsx).
+         that there"): the card says Listed + the link only. The Not on eBay list dropped them too (owner, 2026-12-18).
 =======================================================================================================================================
 */
 

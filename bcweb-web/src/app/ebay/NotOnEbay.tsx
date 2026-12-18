@@ -354,6 +354,8 @@ function SizeProfit({ groupid, size, text }: { groupid: string; size: EbayCandid
   );
 }
 
+// No "eBay noted" line (owner, 2026-12-18 — as the price card, 2026-12-05): eBay's publish notices (e.g. sale funds on hold) aren't
+// shown. A real failure is an error, not a notice, and still shows.
 function ListedNote({ result }: { result: EbayListResult }) {
   return (
     <div className="text-sm">
@@ -361,7 +363,6 @@ function ListedNote({ result }: { result: EbayListResult }) {
         Listed on eBay — {result.sizes} size{result.sizes === 1 ? '' : 's'}, {result.pairs} pair{result.pairs === 1 ? '' : 's'}.{' '}
         <a href={result.url} target="_blank" rel="noopener noreferrer" className="underline hover:text-emerald-900">Open it on eBay</a>
       </p>
-      {result.warnings.length > 0 && <p className="mt-1 text-xs text-amber-700">eBay noted: {result.warnings.join(' · ')}</p>}
     </div>
   );
 }
