@@ -25,6 +25,8 @@ CATEGORY (categoryFor) — from attributes.gender + attributes.producttype, whic
 against eBay's Taxonomy API (EBAY_GB tree 3) on 2026-11-01:
   Womens Sandals 62107 · Womens Shoes 45333 Flats, BUT "Trainer" in the title -> 95672 Trainers · Womens Boots / Wellies 53557 Boots
   Womens Slippers 11632 · Mens Shoes: Oxford / Brogue / Derby in the title -> 53120 Formal, else 24087 Casual · Boys Shoes 57929
+  Womens Trainers 95672 · Mens Trainers 15709 (added 2026-12-18, Xero TSRM-WHAP; 15709 checked on the Taxonomy API — same required
+  specifics, Department "Men" accepted)
   Anything else -> null (the screen says "No eBay category") — add it here when such a style first needs listing.
 
 REQUIRED ITEM SPECIFICS in every one of those categories: Brand, Department, Colour, UK Shoe Size, Upper Material, Style (+ Type for
@@ -99,6 +101,7 @@ const CATEGORY_NAMES = {
   53557: "Women's Boots",
   11632: "Women's Slippers",
   53120: "Men's Formal Shoes",
+  15709: "Men's Trainers",
   24087: "Men's Casual Shoes",
   57929: "Boys' Shoes",
 };
@@ -116,8 +119,10 @@ function categoryFor(gender, producttype, title) {
     else if (p === 'shoes') id = /trainer/.test(t) ? 95672 : 45333;
     else if (p === 'boots' || p === 'wellies') id = 53557;
     else if (p === 'slippers') id = 11632;
+    else if (p === 'trainers') id = 95672;
   } else if (g === 'mens') {
     if (p === 'shoes') id = /oxford|brogue|derby/.test(t) ? 53120 : 24087;
+    else if (p === 'trainers') id = 15709;
   } else if (g === 'boys') {
     if (p === 'shoes') id = 57929;
   }
@@ -166,7 +171,9 @@ const STYLE_DEFAULTS = {
   'womens/boots': 'Ankle Boot',
   'womens/wellies': 'Wellies',
   'womens/slippers': 'Slip On',
+  'womens/trainers': 'Trainer',
   'mens/shoes': 'Lace Up',
+  'mens/trainers': 'Trainer',
   'boys/shoes': 'Lace Up',
 };
 
